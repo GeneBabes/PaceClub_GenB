@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import type {
   Club,
@@ -586,6 +587,7 @@ export function Chat({ userId }: { userId: string }) {
                 </>
               ) : (
                 <Messages
+                  key={active.id}
                   id={active.id}
                   userId={userId}
                   profiles={q.data?.profiles || []}

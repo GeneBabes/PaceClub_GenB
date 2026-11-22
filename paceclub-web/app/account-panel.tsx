@@ -1,5 +1,8 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { browserClient } from "@/lib/supabase/browser";
 import { getClan, type Profile } from "@/lib/onboarding";
 
@@ -25,6 +28,7 @@ export default function AccountPanel({
   continueHref?: string | null;
   cosmetics?: string[];
 }) {
+  const router = useRouter();
   const [supabase] = useState(browserClient);
   const [path, setPath] = useState(profile?.avatar_path ?? null);
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -65,6 +69,7 @@ export default function AccountPanel({
     });
     if (error) {
       setMessage(error.message);
+      toast.error("Please try again", { description: error.message });
       setBusy(false);
     }
   }
@@ -74,6 +79,7 @@ export default function AccountPanel({
     const { error } = await supabase.auth.signOut();
     if (error) {
       setMessage(error.message);
+      toast.error("Please try again", { description: error.message });
       setBusy(false);
     } else window.location.assign("/");
   }
@@ -82,6 +88,7 @@ export default function AccountPanel({
     if (!profile) return;
     setBusy(true);
     setMessage("");
+    const notice = toast.loading("Updating your profile picture…");
     try {
       const extension = extensions[file.type];
       if (!extension) throw new Error("Choose a JPG, PNG, or WebP image.");
@@ -103,13 +110,13 @@ export default function AccountPanel({
         throw saveError;
       }
       setPath(newPath);
-      setMessage("Profile picture saved.");
+      setMessage("");
+      toast.success("Profile picture saved.", { id: notice });
+      router.refresh();
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Upload failed. Please try again.",
-      );
+      const message = error instanceof Error ? error.message : "Upload failed. Please try again.";
+      setMessage(message);
+      toast.error("Photo could not be saved", { id: notice, description: message });
     } finally {
       setBusy(false);
     }
@@ -171,6 +178,7 @@ export default function AccountPanel({
                     e.preventDefault();
                     setBusy(true);
                     setMessage("");
+                    const notice = toast.loading("Saving your name…");
                     try {
                       const result = await supabase
                         .from("profiles")
@@ -179,8 +187,10 @@ export default function AccountPanel({
                         .select("id")
                         .single();
                       if (result.error) throw result.error;
-                      window.location.reload();
+                      toast.success("Display name saved.", { id: notice });
+                      router.refresh();
                     } catch (error) {
+                      toast.error("Name could not be saved", { id: notice, description: error instanceof Error ? error.message : "Please try again." });
                       setMessage(
                         error instanceof Error
                           ? error.message
@@ -209,9 +219,9 @@ export default function AccountPanel({
                 {getClan(profile.clan_id)?.name ?? "Your clan is waiting"}
               </p>
               {continueHref && (
-                <a className="button-link" href={continueHref}>
+                <Link className="button-link" href={continueHref}>
                   Find my clan <span aria-hidden="true">→</span>
-                </a>
+                </Link>
               )}
               {profile.is_active ? (
                 <label className="upload-label">

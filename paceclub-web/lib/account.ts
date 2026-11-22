@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { serverClient } from "./supabase/server";
 import {
   isComplete,
@@ -6,7 +7,7 @@ import {
   type Profile,
 } from "./onboarding";
 
-export async function loadAccount() {
+export const loadAccount = cache(async function loadAccount() {
   const supabase = await serverClient();
   const {
     data: { user },
@@ -43,4 +44,4 @@ export async function loadAccount() {
     progress: readProgress(onboarding?.answers ?? {}, profile?.clan_id ?? null),
     complete: isComplete(onboarding, profile?.clan_id ?? null),
   };
-}
+});

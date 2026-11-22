@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Brand } from "./components/brand";
 import { redirect } from "next/navigation";
 import { loadAccount } from "@/lib/account";
 import AccountPanel from "./account-panel";
@@ -17,14 +19,18 @@ export default async function Page({
       redirect("/onboarding");
   }
   return (
-    <main>
-      <p className="eyebrow">PACECLUB / FIRST STEPS</p>
+    <main className="auth-page">
+      <header className="auth-header"><Brand href="/" /><span>Movement feels better together.</span></header>
+      <div className="auth-grid"><div className="auth-copy">
+      <p className="eyebrow">A LITTLE MOVEMENT. A LITTLE MORE YOU.</p>
       <h1>
         Your pace.
         <br />
         Your community.
       </h1>
       <p className="intro">Sign in, find your clan, and make it yours.</p>
+      <div className="auth-principles"><span>Move at your pace</span><span>Find your people</span><span>Celebrate progress</span></div>
+      </div><div>
       <AccountPanel
         profile={account.profile}
         signedIn={!!account.user}
@@ -40,11 +46,11 @@ export default async function Page({
         }
       />
       {account.error && (
-        <a className="text-link" href="/">
+        <Link className="text-link" href="/">
           Retry loading your account
-        </a>
+        </Link>
       )}
-      <p className="footnote">Virtus · Sapientia · Constantia · Libertas</p>
+      </div></div><footer className="auth-footer">Virtus · Sapientia · Constantia · Libertas</footer>
     </main>
   );
 }

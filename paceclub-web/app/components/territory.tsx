@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import type { RemoteActivity, Territory, Zone } from "@/lib/full-types";
 import { mapGeometry } from "@/lib/map-geometry";
@@ -286,7 +287,7 @@ export function Territories({
                         </form>
                       )}
                   </div>
-                  <a href={`/activities/${c.activity_id}`}>Activity</a>
+                  <Link href={`/activities/${c.activity_id}`}>Activity</Link>
                 </div>
               ))}
             </section>

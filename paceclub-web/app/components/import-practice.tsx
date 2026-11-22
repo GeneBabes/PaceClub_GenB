@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import {
   importActivity,
@@ -137,9 +138,9 @@ export function ImportPractice({
         <Feedback state={a} />
         {result && (
           <p>
-            <a className="primary-link" href={`/activities/${result}`}>
+            <Link className="primary-link" href={`/activities/${result}`}>
               View activity and decision →
-            </a>
+            </Link>
           </p>
         )}
       </section>

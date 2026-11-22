@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loadAccount } from "@/lib/account";
 import OnboardingWizard from "./wizard";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Find your clan · PaceClub" };
+export const metadata = { title: "Find your clan" };
 export default async function OnboardingPage() {
   const account = await loadAccount();
   if (!account.user || !account.profile?.is_active) redirect("/");
@@ -13,12 +14,12 @@ export default async function OnboardingPage() {
         <p className="eyebrow">PACECLUB / FIRST STEPS</p>
         <h1>Let’s reconnect.</h1>
         <p role="alert">{account.error || "Your progress is unavailable."}</p>
-        <a className="button-link" href="/onboarding">
+        <Link className="button-link" href="/onboarding">
           Try again
-        </a>
-        <a className="text-link" href="/">
+        </Link>
+        <Link className="text-link" href="/">
           Back to your account
-        </a>
+        </Link>
       </main>
     );
   if (account.complete) redirect("/home");

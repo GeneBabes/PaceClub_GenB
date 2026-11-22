@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { browserClient } from "@/lib/supabase/browser";
 import {
@@ -345,8 +346,8 @@ export default function OnboardingWizard({
         {error && (
           <div className="message error-message" role="alert">
             <p>{error}</p>
-            {reload && <a href="/onboarding">Reload saved progress</a>}
-            {signIn && <a href="/">Sign in again</a>}
+            {reload && <Link href="/onboarding">Reload saved progress</Link>}
+            {signIn && <Link href="/">Sign in again</Link>}
           </div>
         )}
       </section>

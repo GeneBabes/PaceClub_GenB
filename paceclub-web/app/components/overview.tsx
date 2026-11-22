@@ -13,6 +13,8 @@ import {
   useData,
 } from "./data";
 import { Chart } from "./charts";
+import Loading from "../(member)/loading";
+import { DashboardView } from "./dashboard";
 export function Overview({ name }: { name: string }) {
   const q = useData(
     "overview",
@@ -30,112 +32,12 @@ export function Overview({ name }: { name: string }) {
     }),
     ["activities", "reward_ledger"],
   );
-  return (
-    <>
-      <div className="hero-copy">
-        <p className="eyebrow">ONE STEP AT A TIME</p>
-        <h1>
-          A little movement.
-          <br />A little more you.
-        </h1>
-        <p>
-          Welcome back, {name.split(" ")[0]}. Make room for your next good
-          habit.
-        </p>
-        <div className="actions">
-          <a className="primary-link" href="/play">
-            Find your next challenge ↗
-          </a>
-          <a href="/activities">Your activity history</a>
-        </div>
-      </div>
-      <Feedback state={q} />
-      {q.data && (
-        <>
-          <div className="stat-grid">
-            <Stat
-              label="Verified kilometres"
-              value={km(q.data.dashboard.totals.distance_m)}
-            />
-            <Stat
-              label="Active minutes"
-              value={String(minutes(q.data.dashboard.totals.moving_seconds))}
-            />
-            <Stat
-              label="Activities completed"
-              value={String(q.data.dashboard.totals.activities)}
-            />
-          </div>
-          <div className="pc-grid">
-            <section className="card accent-card">
-              <p className="eyebrow">YOUR PROGRESS</p>
-              <h2>
-                Level{" "}
-                {1 +
-                  Math.floor(Math.max(0, q.data.dashboard.balances.xp) / 500)}
-              </h2>
-              <p>
-                {q.data.dashboard.balances.xp} XP ·{" "}
-                {q.data.dashboard.balances.coins} cosmetic tokens
-              </p>
-              <p>
-                {q.data.dashboard.competitive_ready
-                  ? "Competitive play is unlocked. Choose a challenge that fits your pace."
-                  : "Complete the tutorial and three verified GPS activities across two days to unlock competitive play."}
-              </p>
-              <a href="/rewards">Make it yours →</a>
-            </section>
-            <section className="card">
-              <p className="eyebrow">KEEP YOUR OWN PACE</p>
-              <h2>Record on your phone.</h2>
-              <p>
-                Choose a walk, run, or ride in the PaceClub mobile app. Your
-                route stays private; share a photo and summary when you choose.
-              </p>
-              <a href="/import">Import a GPX activity</a>
-              <p className="muted">
-                Imports and practice sessions never earn ranked credit.
-              </p>
-            </section>
-          </div>
-          <section className="card">
-            <div className="section-heading">
-              <h2>Recent activity</h2>
-              <a href="/activities">View all →</a>
-            </div>
-            {!q.data.recent.length ? (
-              <p className="empty-note">
-                Your first adventure starts with one step.
-              </p>
-            ) : (
-              q.data.recent.map((a) => (
-                <a className="list-row" href={`/activities/${a.id}`} key={a.id}>
-                  <div>
-                    <strong>{a.activity_type.toUpperCase()}</strong>
-                    <p className="muted">
-                      {date(a.started_at)} · {a.source}
-                    </p>
-                  </div>
-                  <div>
-                    <strong>
-                      {km(
-                        a.status === "verified"
-                          ? a.distance_m
-                          : a.reported_distance_m,
-                      )}{" "}
-                      km
-                    </strong>
-                    <p className={"status-pill " + a.status}>{a.status}</p>
-                  </div>
-                </a>
-              ))
-            )}
-          </section>
-        </>
-      )}
-    </>
-  );
+  return <>
+    {q.busy && !q.data ? <Loading /> : <Feedback state={q} />}
+    {q.data && <DashboardView name={name} dashboard={q.data.dashboard} recent={q.data.recent} />}
+  </>;
 }
+
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="stat-card">

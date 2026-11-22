@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect } from "react";
 export default function ErrorPage({
   error,
@@ -25,7 +26,7 @@ export default function ErrorPage({
         </p>
         <button onClick={reset}>Retry</button>
         <p>
-          <a href="/home">Return home</a>
+          <Link href="/home">Return home</Link>
         </p>
       </section>
     </main>
