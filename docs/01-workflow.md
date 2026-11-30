@@ -1,4 +1,4 @@
-# PaceClub: Workflow (Build 1, Steps 4 to 6)
+# PaceClub: Workflow 
 
 ## What and why
 
