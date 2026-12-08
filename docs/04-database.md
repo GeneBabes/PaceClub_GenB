@@ -1,6 +1,5 @@
 # PaceClub — Step 7: Database Design
 
-
 ## 1. Entity-relationship diagram
 
 One ERD is shown in three views. Repeated boxes refer to the same entity. PK = primary key; FK = foreign key; UK = unique key; ? = optional. Crow’s-foot notation: two bars = exactly one; circle/bar = zero or one; circle/fork = zero or many. Selected fields are shown; the full field list follows Step 6.
