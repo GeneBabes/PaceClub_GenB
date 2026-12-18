@@ -8,9 +8,9 @@ There are two modes. **Solo** can record offline and sync later. **Competitive**
 
 ## Workflow diagram
 
-Swimlane: `img/01-swimlane.png`
+Swimlane: `img/01-swimlane-updated.png`
 
-![Swimlane](img/01-swimlane.png)
+![Swimlane](img/01-swimlane-updated.png)
 
 Software Architecture: `img/02-software-architecture.png`
 
