@@ -8,12 +8,12 @@ import {
   formatDuration,
   formatPace,
   metrics,
-  routeSegments,
+  mapRoute,
   statusLabel,
   type Activity,
   type RoutePoint,
 } from "@/lib/activities";
-import { routeGeometry } from "@/lib/route-geometry";
+import { RouteMap } from "@/app/components/activity-map";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Activity details" };
 
@@ -51,25 +51,23 @@ export default async function ActivityPage({
   const a = data as Activity,
     m = metrics(a);
   const points: RoutePoint[] = [];
-  let routeError = false,
-    truncated = false;
-  for (let offset = 0; offset < 25_000; offset += 1000) {
+  let routeError = false;
+  for (let offset = 0; offset <= 25_000; offset += 1000) {
     const batch = await account.supabase
       .from("activity_points")
       .select("sample_number,recorded_at,latitude,longitude,accuracy_m")
       .eq("activity_id", id)
       .order("sample_number")
-      .range(offset, offset + 999);
+      .range(offset, Math.min(offset + 999, 25_000));
     if (batch.error) {
       routeError = true;
       break;
     }
     points.push(...(batch.data as RoutePoint[]));
     if (batch.data.length < 1000) break;
-    if (offset === 24_000) truncated = true;
   }
   const summary = a.sensor_summary ?? {};
-  const route = routeGeometry(routeSegments(points, summary), 620, 320);
+  const route = mapRoute(points, summary);
   const complete = ["submitted", "verified", "flagged", "rejected"].includes(
     a.status,
   );
@@ -133,7 +131,7 @@ export default async function ActivityPage({
         <div className="history-heading">
           <h2>Your route</h2>
           <span className="muted">
-            {points.length.toLocaleString()} GPS samples
+            {Math.min(points.length, 25000).toLocaleString()} GPS samples
           </span>
         </div>
         {routeError ? (
@@ -148,57 +146,7 @@ export default async function ActivityPage({
               : "The route is still uploading. Keep PaceClub open on your phone, then refresh this page."}
           </p>
         ) : (
-          <>
-            <svg
-              className="route-trace"
-              viewBox="0 0 620 320"
-              role="img"
-              aria-label="Recorded route trace. Green start, amber end; gaps indicate pauses or missing GPS. North is up."
-            >
-              <rect width="620" height="320" rx="14" fill="#f0f4eb" />
-              {[40, 80, 120, 160, 200, 240, 280].map((y) => (
-                <path key={y} d={`M0 ${y} H620`} stroke="#dfe7d9" />
-              ))}
-              {route.paths.map((d, i) => (
-                <path
-                  key={i}
-                  d={d}
-                  fill="none"
-                  stroke="#245741"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              ))}
-              {route.first && (
-                <circle
-                  cx={route.first.x}
-                  cy={route.first.y}
-                  r="6"
-                  fill="white"
-                  stroke="#245741"
-                  strokeWidth="2"
-                />
-              )}
-              {route.last && (
-                <circle
-                  cx={route.last.x}
-                  cy={route.last.y}
-                  r="4"
-                  fill="#b87035"
-                />
-              )}
-            </svg>
-            <p className="route-caption">
-              Green start · amber end · north up. Route trace without a street
-              map; pauses and GPS gaps stay separate.
-            </p>
-          </>
-        )}
-        {truncated && (
-          <p className="soft-note">
-            Preview limited to the first 25,000 samples.
-          </p>
+          <RouteMap route={route} />
         )}
       </section>
       <section className="card">

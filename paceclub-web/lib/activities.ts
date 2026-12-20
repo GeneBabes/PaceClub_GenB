@@ -101,3 +101,11 @@ export function routeSegments(
     return { latitude: p.latitude, longitude: p.longitude, segment };
   });
 }
+
+export function mapRoute(points: RoutePoint[], summary: Record<string, unknown>) {
+  const segments: [latitude: number, longitude: number][][] = [];
+  for (const p of routeSegments(points.slice(0, 25000), summary)) {
+    (segments[p.segment] ??= []).push([p.latitude, p.longitude]);
+  }
+  return { segments, partial: points.length > 25000 };
+}

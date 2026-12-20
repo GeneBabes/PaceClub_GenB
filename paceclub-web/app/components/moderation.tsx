@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
 import type { Profile, RemoteActivity } from "@/lib/full-types";
-import { routeGeometry } from "@/lib/route-geometry";
-import { routeSegments, type RoutePoint } from "@/lib/activities";
+import { RouteMap } from "./activity-map";
+import { mapRoute, type RoutePoint } from "@/lib/activities";
 import { checked, db, date, Feedback, rpc, useAction, useData } from "./data";
 import { PageTitle } from "./overview";
 type Appeal = {
@@ -85,31 +85,33 @@ export function Moderation({ userId, role }: { userId: string; role: string }) {
       />
       <Feedback state={q} />
       <Feedback state={a} />
-      <section className="card">
-        <h2>Activity review queue</h2>
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={showVerified}
-            onChange={(e) => {
-              setShowVerified(e.target.checked);
-              setSelected("");
-            }}
-          />
-          Show verified activities for a correction
-        </label>
+      <section className="card review-queue">
+        <header className="review-heading">
+          <h2>Activity review queue</h2>
+          <label>
+            <input
+              type="checkbox"
+              checked={showVerified}
+              onChange={(e) => {
+                setShowVerified(e.target.checked);
+                setSelected("");
+              }}
+            />
+            Verified activities only
+          </label>
+        </header>
         {q.data?.activities.map((x) => (
-          <div className="list-row" key={x.id}>
+          <div className="review-entry" key={x.id}>
             <div>
-              <strong>
-                {q.data?.profiles.find((p) => p.id === x.user_id)
-                  ?.display_name || "Athlete"}{" "}
-                · {x.activity_type}
-              </strong>
-              <p>
-                {date(x.started_at)} · {x.status}
-              </p>
-              <p>{x.verification_note}</p>
+              <div className="review-summary">
+                <strong>
+                  {q.data?.profiles.find((p) => p.id === x.user_id)
+                    ?.display_name || "Athlete"} ? {x.activity_type}
+                </strong>
+                <span className="review-status" data-status={x.status}>{x.status}</span>
+              </div>
+              <time dateTime={x.started_at}>{date(x.started_at)}</time>
+              {x.verification_note && <p>{x.verification_note}</p>}
               {q.data?.appeals
                 .filter((p) => p.activity_id === x.id)
                 .map((p) => (
@@ -119,10 +121,11 @@ export function Moderation({ userId, role }: { userId: string; role: string }) {
                 ))}
             </div>
             <button
-              className="secondary"
+              type="button"
+              aria-expanded={selected === x.id}
               onClick={() => setSelected(selected === x.id ? "" : x.id)}
             >
-              Review
+              {selected === x.id ? "Close review" : "Review"}
             </button>
           </div>
         ))}
@@ -247,52 +250,33 @@ export function ReviewRoute({ id }: { id: string }) {
         .single(),
     );
     const points: RoutePoint[] = [];
-    for (let offset = 0; offset < 25000; offset += 1000) {
+    for (let offset = 0; offset <= 25000; offset += 1000) {
       const batch = checked(
         await db()
           .from("activity_points")
           .select("sample_number,recorded_at,latitude,longitude,accuracy_m")
           .eq("activity_id", id)
           .order("sample_number")
-          .range(offset, offset + 999),
+          .range(offset, Math.min(offset + 999, 25000)),
       ) as RoutePoint[];
       points.push(...batch);
       if (batch.length < 1000) break;
     }
-    return { activity, points };
+    return {
+      activity,
+      count: Math.min(points.length, 25000),
+      route: mapRoute(points, activity?.sensor_summary ?? {}),
+    };
   });
-  const route = q.data?.activity
-    ? routeGeometry(
-        routeSegments(q.data.points, q.data.activity.sensor_summary || {}),
-        620,
-        320,
-      )
-    : null;
   return (
     <>
       <Feedback state={q} />
-      {q.data?.activity && route && (
+      {q.data?.activity && (
         <>
           <h2>Saved route · {q.data.activity.source}</h2>
-          <svg
-            className="route-trace"
-            viewBox="0 0 620 320"
-            role="img"
-            aria-label="Saved route; gaps remain separate"
-          >
-            <rect width="620" height="320" fill="#eef3e9" rx="12" />
-            {route.paths.map((d, i) => (
-              <path
-                key={i}
-                d={d}
-                fill="none"
-                stroke="#245741"
-                strokeWidth="3"
-              />
-            ))}
-          </svg>
+          <RouteMap route={q.data.route} />
           <p>
-            {q.data.points.length} samples. {q.data.activity.verification_note}
+            {q.data.count} samples. {q.data.activity.verification_note}
           </p>
           <details>
             <summary>Sensor and pause metadata</summary>

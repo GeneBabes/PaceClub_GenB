@@ -1,4 +1,5 @@
 "use client";
+import { Camera, LogOut } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -20,6 +21,7 @@ export default function AccountPanel({
   initialError,
   continueHref = null,
   cosmetics = [],
+  profilePage = false,
 }: {
   profile: Profile | null;
   signedIn: boolean;
@@ -27,6 +29,7 @@ export default function AccountPanel({
   initialError: string;
   continueHref?: string | null;
   cosmetics?: string[];
+  profilePage?: boolean;
 }) {
   const router = useRouter();
   const [supabase] = useState(browserClient);
@@ -122,6 +125,19 @@ export default function AccountPanel({
     }
   }
 
+  const photoInput = (
+    <input
+      type="file"
+      accept="image/jpeg,image/png,image/webp"
+      disabled={busy}
+      onChange={(event) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) void upload(file);
+      }}
+    />
+  );
+
   return (
     <section className="card">
       {!signedIn ? (
@@ -145,33 +161,48 @@ export default function AccountPanel({
         <>
           {profile && (
             <>
-              {avatar ? (
-                <img
-                  className="avatar"
-                  style={
-                    cosmetics.some((id) => id.endsWith("0003"))
-                      ? { outline: "4px solid #cfaa49" }
-                      : undefined
-                  }
-                  src={avatar}
-                  alt={`${profile.display_name}'s profile picture`}
-                />
-              ) : (
-                <div
-                  className="avatar placeholder"
-                  style={
-                    cosmetics.some((id) => id.endsWith("0003"))
-                      ? { outline: "4px solid #cfaa49" }
-                      : undefined
-                  }
-                >
-                  {profile.display_name.slice(0, 1).toUpperCase()}
+              <div className="profile-identity">
+                <div className="profile-photo">
+                  {avatar ? (
+                    <img
+                      className="avatar"
+                      style={
+                        cosmetics.some((id) => id.endsWith("0003"))
+                          ? { outline: "4px solid #cfaa49" }
+                          : undefined
+                      }
+                      src={avatar}
+                      alt={`${profile.display_name}'s profile picture`}
+                    />
+                  ) : (
+                    <div
+                      className="avatar placeholder"
+                      style={
+                        cosmetics.some((id) => id.endsWith("0003"))
+                          ? { outline: "4px solid #cfaa49" }
+                          : undefined
+                      }
+                    >
+                      {profile.display_name.slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                  {profilePage && profile.is_active && (
+                    <label className="profile-camera" title="Change profile picture">
+                      <Camera size={17} aria-hidden="true" />
+                      <span className="sr-only">Change profile picture</span>
+                      {photoInput}
+                    </label>
+                  )}
                 </div>
-              )}
-              <h2>Hello, {profile.display_name}</h2>
-              {cosmetics.some((id) => id.endsWith("0004")) && (
-                <p className="badge">✦ Trail explorer</p>
-              )}
+                <div>
+                  <h2>{profilePage ? profile.display_name : "Hello, " + profile.display_name}</h2>
+                  {profilePage && <p>{email}</p>}
+                  {cosmetics.some((id) => id.endsWith("0004")) && (
+                    <p className="badge">? Trail explorer</p>
+                  )}
+                </div>
+              </div>
+              {profilePage && <p className="profile-hint">Use the camera icon to upload a JPG, PNG or WebP up to 2 MiB.</p>}
               {profile.is_active && !continueHref && (
                 <form
                   onSubmit={async (e) => {
@@ -211,37 +242,30 @@ export default function AccountPanel({
                       required
                     />
                   </label>
-                  <button disabled={busy}>Save name</button>
+                  <button disabled={busy || !name.trim() || name.trim() === profile.display_name}>
+                    Save name
+                  </button>
                 </form>
               )}
-              <p>{email}</p>
-              <p className="badge">
+              {!profilePage && <p>{email}</p>}
+              {!profilePage && <p className="badge">
                 {getClan(profile.clan_id)?.name ?? "Your clan is waiting"}
-              </p>
+              </p>}
               {continueHref && (
                 <Link className="button-link" href={continueHref}>
                   Find my clan <span aria-hidden="true">→</span>
                 </Link>
               )}
-              {profile.is_active ? (
+              {!profilePage && (profile.is_active ? (
                 <label className="upload-label">
                   Choose a profile picture
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={busy}
-                    onChange={(event) => {
-                      const file = event.currentTarget.files?.[0];
-                      event.currentTarget.value = "";
-                      if (file) void upload(file);
-                    }}
-                  />
+                  {photoInput}
                 </label>
               ) : (
                 <p>
                   Your account is inactive. Contact your project administrator.
                 </p>
-              )}
+              ))}
             </>
           )}
           <button
@@ -249,6 +273,7 @@ export default function AccountPanel({
             disabled={busy}
             onClick={() => void logout()}
           >
+            {profilePage && <LogOut size={16} aria-hidden="true" />}
             Sign out
           </button>
         </>
