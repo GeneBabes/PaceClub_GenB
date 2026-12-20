@@ -29,7 +29,7 @@ To practice our team workflow, every member cloned the repository, created a pra
 ## Step 3: Environment check (Gate 1)
 Each member ran a starter web app (Next.js with TypeScript, at localhost:3000) and a starter mobile app (Expo, opened through Expo Go on a phone), and completed the DevTools warm-up. The DevOps Lead checked every member from live runs and screenshots. All 8 of 8 members passed Gate 1 with no issues, so we started the workflow step with every environment ready.
 
-## Step 4: Describe the workflow (Gate 2)
+## Step 4: Describe the workflow 
 In `docs/01-workflow.md` we described PaceClub as a running, walking, and cycling club app in which athletes pick a route, record an activity with their phone's GPS and motion sensors, and submit it. The system then verifies the activity and updates XP and the leaderboard, while suspicious activities are flagged and can be appealed to a moderator. The document includes a swimlane diagram, a software architecture diagram, and a mobile sensor network diagram. It also covers the step-by-step narrative, the business policies, the processes and transactions, and the states of the main item (Activity): Recording, Recorded, Submitted, Verified, Flagged, Appealed, Excluded, and Forfeited. It explains two modes: Solo can record offline and sync later, while Competitive needs a live connection. Our exception path is the Competitive disconnect rule, where an athlete who loses connection gets a warning and a 15-second window to return, and the fourth warning or a missed deadline forfeits the match. 
 
 ## Step 5: Write the business requirements
