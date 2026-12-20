@@ -7,12 +7,12 @@ const ts = require('typescript');
 const { JSDOM } = require('jsdom');
 const React = require('react');
 const { act } = React;
-const { createRoot } = require('react-dom/client');
 const project = path.resolve(__dirname, '..');
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 global.window = dom.window; global.document = dom.window.document;
 global.HTMLElement = dom.window.HTMLElement; global.Node = dom.window.Node;
 global.IS_REACT_ACT_ENVIRONMENT = true;
+const { createRoot } = require('react-dom/client');
 // JSDOM does not implement the native dialog lifecycle. Model only its events;
 // browser focus trapping and responsive geometry remain manual checks.
 dom.window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
@@ -115,4 +115,72 @@ test('failed actions keep a visible error and never emit a success toast; succes
   assert.deepEqual(calls.map(x => x[0]), ['loading', 'error']); succeed = true;
   await click(host.querySelector('button')); assert.equal(host.querySelector('[role="alert"]'), null);
   assert.deepEqual(calls.map(x => x[0]), ['loading', 'error', 'loading', 'success']);
+});
+
+for (const withRoute of [false, true]) {
+  test('OpenStreetMap displays ' + (withRoute ? 'ownership and GPS route' : 'the zone before activity selection'), async (t) => {
+    const previous = global.ResizeObserver;
+    global.ResizeObserver = class { observe() {} disconnect() {} };
+    const L = require('leaflet');
+    const svg = L.Browser.svg;
+    L.Browser.svg = true;
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    t.after(() => {
+      act(() => root.unmount());
+      host.remove();
+      L.Browser.svg = svg;
+      global.ResizeObserver = previous;
+    });
+    const data = withRoute ? { segments: [[[16,120],[16.01,120.01]]] } : null;
+    const { ActivityMap, RouteMap } = load('app/components/activity-map.tsx', {
+      'leaflet/dist/leaflet.css': {},
+      './data': { useData: () => ({ data }), Feedback: () => null },
+    });
+    const zone = { name: 'Park', boundary_geojson: {
+      type: 'Polygon', coordinates: [[[120,16],[120.01,16],[120.01,16.01],[120,16.01],[120,16]]],
+    }};
+    await act(async () => root.render(React.createElement(ActivityMap, {
+      zone, userId: 'member', territories: withRoute ? [{ ...zone, owner_id: 'member' }] : [],
+      activity: withRoute ? { id: 'run' } : undefined,
+    })));
+    assert.ok(host.querySelector('img.leaflet-tile[src^="https://tile.openstreetmap.org/"]'), host.textContent);
+    assert.ok(host.querySelector('path[stroke="#316942"][fill="none"]'));
+    if (withRoute) {
+      assert.ok(host.querySelector('path[stroke="#28703c"][fill="none"]'));
+      assert.ok(host.querySelector('path[stroke="#1856c4"]'));
+      assert.equal(host.querySelectorAll('path[stroke="white"]').length, 2);
+      await act(async () => root.render(React.createElement(RouteMap, { route: data })));
+      assert.ok(host.querySelector('img.leaflet-tile'));
+      assert.ok(host.querySelector('path[stroke="#1856c4"]'));
+      assert.equal(host.querySelector('path[stroke="#316942"]'), null);
+    }
+  });
+}
+
+test('profile offers a labeled photo picker and saves only changed names', async (t) => {
+  const AccountPanel = load('app/account-panel.tsx', {
+    'next/navigation': { useRouter: () => ({}) },
+    '@/lib/supabase/browser': { browserClient: () => ({}) },
+  }).default;
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  t.after(() => { act(() => root.unmount()); host.remove(); });
+  await act(async () => root.render(React.createElement(AccountPanel, {
+    profilePage: true, signedIn: true, initialError: '', email: 'runner@example.com',
+    profile: { display_name: 'Alex', is_active: true, clan_id: 1, avatar_path: null },
+  })));
+  const picker = host.querySelector('.profile-camera input[type=file]');
+  assert.match(picker.labels[0].textContent, /Change profile picture/);
+  assert.equal(host.querySelectorAll('input[type=file]').length, 1);
+  assert.equal(host.querySelector('form button').disabled, true);
+  const name = host.querySelector('form input');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(name, 'Robin');
+    name.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  assert.equal(host.querySelector('form button').disabled, false);
+  assert.ok(!host.textContent.includes('Virtus'));
 });

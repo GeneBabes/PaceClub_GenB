@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { RemoteActivity, Territory, Zone } from "@/lib/full-types";
-import { mapGeometry } from "@/lib/map-geometry";
 import { checked, db, date, Feedback, rpc, useAction, useData } from "./data";
 import { PageTitle } from "./overview";
+import { ActivityMap } from "./activity-map";
 type Claim = {
   id: string;
   user_id: string;
@@ -35,19 +35,24 @@ export function Territories({
       activities: checked(
         await db()
           .from("activities")
-          .select("id,activity_type,started_at")
+          .select("id,activity_type,started_at,sensor_summary")
           .eq("user_id", userId)
           .eq("status", "verified")
           .eq("source", "gps")
           .in("activity_type", ["walk", "run"])
           .order("started_at", { ascending: false })
           .limit(100),
-      ) as RemoteActivity[],
+      ) as (Pick<RemoteActivity, "id" | "activity_type" | "started_at"> & {
+        sensor_summary: Record<string, unknown> | null;
+      })[],
       ready: await rpc<boolean>("pc_competitive_ready"),
     }),
     ["activities", "territories"],
   );
   const [selected, setSelected] = useState("");
+  const [zoneFormMounted, setZoneFormMounted] = useState(false);
+  const [activityId, setActivityId] = useState("");
+  const activity = q.data?.activities.find((item) => item.id === activityId);
   const zone = q.data?.zones.find((z) => z.id === selected) || q.data?.zones[0];
   const details = useData(
     "territory-" + (zone?.id || ""),
@@ -77,12 +82,6 @@ export function Territories({
         : { territories: [], board: [], claims: [] },
     ["territories"],
   );
-  const paths = zone
-    ? mapGeometry([
-        zone.boundary_geojson,
-        ...(details.data?.territories.map((t) => t.boundary_geojson) || []),
-      ])
-    : [];
   return (
     <>
       <PageTitle
@@ -99,10 +98,47 @@ export function Territories({
       <Feedback state={q} />
       <Feedback state={details} />
       <Feedback state={a} />
+      {q.data && (
+        <section className="card">
+          <h2>Activity map</h2>
+          <label>
+            Verified GPS walk or run
+            <select
+              form="claim-loop"
+              name="activity"
+              required
+              value={activity?.id ?? ""}
+              onChange={(event) => setActivityId(event.target.value)}
+            >
+              <option value="">Choose your loop</option>
+              {q.data.activities.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.activity_type} · {date(item.started_at)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!zone && activity ? (
+            <ActivityMap activity={activity} userId={userId} />
+          ) : !activity && (
+            <p className="muted">
+              {q.data.activities.length
+                ? "Choose an activity to preview its route. The map provider receives requests for the area you view."
+                : "Your verified GPS walks and runs will appear here."}
+            </p>
+          )}
+        </section>
+      )}
       {role === "admin" && (
-        <details className="card">
+        <details
+          className="card"
+          onToggle={(event) => {
+            // Mount on first open and keep drafts when the panel closes.
+            if (event.currentTarget.open) setZoneFormMounted(true);
+          }}
+        >
           <summary>Approve a new play zone</summary>
-          <ZoneForm reload={q.reload} />
+          {zoneFormMounted && <ZoneForm reload={q.reload} />}
         </details>
       )}
       {!q.data?.zones.length && !q.busy ? (
@@ -133,49 +169,22 @@ export function Territories({
                 <h2>{zone.name}</h2>
                 <span className="tag">{zone.season_key}</span>
               </div>
-              <svg
-                className="territory-map"
-                viewBox="0 0 700 380"
-                role="img"
-                aria-label="Approved zone and current captured areas, north up"
-              >
-                {paths.map((path, i) => (
-                  <path
-                    key={i}
-                    d={path}
-                    fill={
-                      i === 0
-                        ? "#e7eddf"
-                        : details.data?.territories[i - 1].owner_id === userId
-                          ? "#487853"
-                          : "#c68c5e"
-                    }
-                    fillOpacity={i === 0 ? 1 : 0.7}
-                    stroke={i === 0 ? "#415c40" : "white"}
-                    strokeWidth={i === 0 ? 2 : 1}
-                    fillRule="evenodd"
-                  >
-                    <title>
-                      {i === 0
-                        ? "Approved boundary"
-                        : details.data?.board.find(
-                            (b) =>
-                              b.owner_id ===
-                              details.data?.territories[i - 1].owner_id,
-                          )?.display_name || "Captured area"}
-                    </title>
-                  </path>
-                ))}
-              </svg>
+              <ActivityMap
+                activity={activity}
+                zone={zone}
+                userId={userId}
+                territories={details.data?.territories}
+                board={details.data?.board}
+              />
               <p className="muted">
-                Green: your area. Amber: other members. Unfilled land is
-                unclaimed. North is up; raw activities stay private.
+                Green outlines mark your territory, amber outlines mark other members’ territory, and dark green marks the play zone.
               </p>
             </section>
             <div className="pc-grid">
               <section className="card">
                 <h2>Submit a loop</h2>
                 <form
+                  id="claim-loop"
                   onSubmit={(e) => {
                     e.preventDefault();
                     const f = new FormData(e.currentTarget);
@@ -188,18 +197,10 @@ export function Territories({
                     }, "Loop evaluated. Read its decision below.");
                   }}
                 >
-                  <label>
-                    Verified walk/run
-                    <select name="activity" required>
-                      <option value="">Choose your loop</option>
-                      {q.data?.activities.map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.activity_type} · {date(x.started_at)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button disabled={a.busy || !q.data?.ready}>
+                  <p>{activity
+                    ? `${activity.activity_type} · ${date(activity.started_at)} in ${zone.name}`
+                    : "Choose a loop in the activity map above."}</p>
+                  <button disabled={!activity || a.busy || !q.data?.ready}>
                     Check and claim
                   </button>
                   {!q.data?.ready && (
