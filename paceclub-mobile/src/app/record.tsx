@@ -185,7 +185,7 @@ export default function RecordScreen() {
                 ? "Waiting for GPS · move into an open area"
                 : recorder.signal}
           </Text>
-          <RouteTrace points={recorder.points} />
+          <RouteTrace live points={recorder.points} />
           <Text style={ui.text}>
             Active time excludes your pauses. Distance and pace are estimates
             from your phone.
@@ -239,8 +239,7 @@ export default function RecordScreen() {
         <Text style={ui.link}>Open phone settings</Text>
       </Pressable>
       <Text style={ui.note}>
-        The route preview shows your recorded path without a street map. Pauses
-        and GPS gaps stay separate.
+        Drag to pan or tap Fit to see the whole route.
       </Text>
     </Screen>
   );

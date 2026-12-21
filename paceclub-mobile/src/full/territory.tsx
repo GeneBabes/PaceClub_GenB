@@ -1,5 +1,5 @@
 import { useState } from "react";
-import Svg, { Path } from "react-native-svg";
+import { ActivityMap } from "../components/ActivityMap";
 import { useAccountData } from "./Context";
 import { checked, db, date, rpc, useAction, useData } from "./data";
 import {
@@ -14,7 +14,7 @@ import {
   P,
 } from "./ui";
 import type { Zone, Territory as Land, RemoteActivity } from "./types";
-import { mapGeometry } from "./map-geometry";
+import { RemoteRoute } from "./moderation";
 type Claim = {
   id: string;
   activity_id: string;
@@ -89,16 +89,8 @@ export function Territory() {
     ["territories", "territory_claims"],
   );
   const active = q.data?.zones.find((z) => z.id === q.data?.id),
-    paths = active
-      ? mapGeometry(
-          [
-            active.boundary_geojson,
-            ...q.data!.land.map((l) => l.boundary_geojson),
-          ],
-          320,
-          270,
-        )
-      : [];
+    selected = q.data?.activities.find(x => x.id === activity),
+    layers = active && q.data && { zone: active, land: q.data.land, board: q.data.board, userId };
   return (
     <Frame
       title="Explore. Complete a loop."
@@ -118,32 +110,9 @@ export function Territory() {
       {active && (
         <Card>
           <H>{active.name}</H>
-          <Svg
-            width="100%"
-            height={270}
-            viewBox="0 0 320 270"
-            accessibilityLabel="Current territory polygons inside the approved zone"
-          >
-            <Path
-              d={paths[0]}
-              fill="#e9eee2"
-              stroke="#697e6c"
-              strokeWidth={2}
-            />
-            {q.data?.land.map((l, i) => (
-              <Path
-                key={l.id}
-                d={paths[i + 1]}
-                fill={l.owner_id === userId ? "#245741" : "#d8aa72"}
-                fillRule="evenodd"
-                fillOpacity={0.6}
-                stroke="white"
-                strokeWidth={1}
-              />
-            ))}
-          </Svg>
+          <ActivityMap key={active.id} layers={layers} />
           <P>
-            Green: yours. Amber: other members. This shows claimed land, never
+            Tap a claimed area to see its owner. Green is yours. Amber belongs to other members. This shows claimed land, never
             live athlete positions.
           </P>
           {q.data?.board.map((b) => (
@@ -180,8 +149,9 @@ export function Territory() {
             label: x.activity_type + " · " + date(x.started_at),
           }))}
         />
+        {selected && layers && <RemoteRoute key={layers.zone.id} activity={selected} layers={layers} />}
         <Button
-          disabled={a.busy || !activity || !active || !q.data?.ready}
+          disabled={a.busy || !selected || !active || !q.data?.ready}
           onPress={() =>
             void a.run(async () => {
               await rpc("pc_claim_territory", {

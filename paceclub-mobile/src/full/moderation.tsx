@@ -14,7 +14,7 @@ import {
   P,
   styles,
 } from "./ui";
-import { RouteTrace } from "../components/ActivityUI";
+import { ActivityMap, type ZoneLayers } from "../components/ActivityMap";
 import type { Point } from "../activity/model";
 import type { RemoteActivity, Profile } from "./types";
 type Appeal = {
@@ -23,7 +23,7 @@ type Appeal = {
   status: string;
   review_note: string | null;
 };
-export function RemoteRoute({ activity }: { activity: RemoteActivity }) {
+export function RemoteRoute({ activity, layers }: { activity: RemoteActivity; layers?: ZoneLayers }) {
   const q = useData("route-" + activity.id, async () => {
     const meta = checked(
       await db
@@ -40,7 +40,7 @@ export function RemoteRoute({ activity }: { activity: RemoteActivity }) {
       longitude: number;
       accuracy_m: number;
     }[] = [];
-    for (let offset = 0; offset < 25000; offset += 1000) {
+    for (let offset = 0; offset <= 25000; offset += 1000) {
       const batch =
         checked(
           await db
@@ -48,16 +48,17 @@ export function RemoteRoute({ activity }: { activity: RemoteActivity }) {
             .select("*")
             .eq("activity_id", activity.id)
             .order("sample_number")
-            .range(offset, offset + 999),
+            .range(offset, Math.min(25000, offset + 999)),
         ) || [];
       rows.push(...batch);
       if (batch.length < 1000) break;
     }
     let segment = 0;
-    const points: Point[] = rows.map((r, i) => {
+    const points: Point[] = rows.slice(0, 25000).map((r, i) => {
       if (
         i &&
         (starts.has(r.sample_number) ||
+          r.sample_number !== rows[i - 1].sample_number + 1 ||
           Date.parse(r.recorded_at) - Date.parse(rows[i - 1].recorded_at) >
             (activity.source === "gpx" ? 60000 : 20000))
       )
@@ -71,16 +72,18 @@ export function RemoteRoute({ activity }: { activity: RemoteActivity }) {
         accuracy: r.accuracy_m || 0,
       };
     });
-    return { points, meta };
+    return { points, meta, partial: rows.length > 25000 };
   });
   return (
     <>
       <Feedback state={q} />
       {q.data && (
         <>
-          <RouteTrace points={q.data.points} />
+          <ActivityMap key={activity.id} points={q.data.points} partial={q.data.partial} layers={layers} />
+          {layers && !q.data.points.length && <P>No GPS samples available.</P>}
+          {!layers && <>
           <P>
-            Saved GPS samples: {q.data.points.length}. Gaps remain separate.
+            Displayed GPS samples: {q.data.points.length}. Gaps remain separate.
           </P>
           <P>
             Device signals:{" "}
@@ -88,6 +91,7 @@ export function RemoteRoute({ activity }: { activity: RemoteActivity }) {
               q.data.meta?.sensor_summary?.motion || { status: "not recorded" },
             )}
           </P>
+          </>}
         </>
       )}
     </>

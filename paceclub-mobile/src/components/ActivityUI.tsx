@@ -8,15 +8,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Link } from "expo-router";
-import Svg, { Circle, Path } from "react-native-svg";
 import type { ReactNode } from "react";
 import {
   duration,
   pace,
   type LocalActivity,
-  type Point,
 } from "../activity/model";
-import { routeGeometry } from "../activity/route";
 
 export const ui = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#f3f1e9" },
@@ -186,60 +183,7 @@ export function Metrics({
     </View>
   );
 }
-export function RouteTrace({ points }: { points: Point[] }) {
-  const route = routeGeometry(points);
-  return (
-    <View
-      style={{
-        borderRadius: 14,
-        backgroundColor: "#f0f4eb",
-        overflow: "hidden",
-      }}
-    >
-      <View
-        accessibilityRole="image"
-        accessibilityLabel={`Recorded route, ${points.length} GPS samples. Gaps show pauses or missing GPS.`}
-      >
-        <Svg width="100%" height={220} viewBox="0 0 320 220">
-          {[40, 80, 120, 160, 200].map((y) => (
-            <Path key={y} d={`M0 ${y} H320`} stroke="#dfe7d9" strokeWidth={1} />
-          ))}
-          {route.paths.map((d, i) => (
-            <Path
-              key={i}
-              d={d}
-              fill="none"
-              stroke="#245741"
-              strokeWidth={3}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          ))}
-          {route.first && (
-            <Circle
-              cx={route.first.x}
-              cy={route.first.y}
-              r={6}
-              fill="#fff"
-              stroke="#245741"
-              strokeWidth={2}
-            />
-          )}
-          {route.last && (
-            <Circle cx={route.last.x} cy={route.last.y} r={4} fill="#b87035" />
-          )}
-        </Svg>
-      </View>
-      <Text
-        style={[ui.text, { textAlign: "center", padding: 10, fontSize: 12 }]}
-      >
-        {points.length
-          ? "Route trace · green start / amber end · north up"
-          : "Your route will appear after a good GPS fix."}
-      </Text>
-    </View>
-  );
-}
+export { ActivityMap as RouteTrace } from "./ActivityMap";
 export function activityLabel(a: LocalActivity) {
   return a.phase === "recording"
     ? "Recording"
