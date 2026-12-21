@@ -1,16 +1,14 @@
 "use client";
 import { Analytics, Notifications, Overview, Rewards } from "./overview";
-import { Clubs, Play } from "./play";
-import { Chat, Community } from "./social";
+import { Play } from "./play";
+import { CommunityHub } from "./community-hub";
 import { Territories } from "./territory";
 import { Moderation } from "./moderation";
 import { ImportPractice } from "./import-practice";
 export type Section =
   | "home"
   | "play"
-  | "clubs"
   | "community"
-  | "chat"
   | "analytics"
   | "rewards"
   | "notifications"
@@ -32,12 +30,8 @@ export default function FullApp({ section, user, role }: {
           <Notifications />
         ) : section === "play" ? (
           <Play userId={user.id} role={role} />
-        ) : section === "clubs" ? (
-          <Clubs userId={user.id} />
         ) : section === "community" ? (
-          <Community userId={user.id} />
-        ) : section === "chat" ? (
-          <Chat userId={user.id} />
+          <CommunityHub userId={user.id} />
         ) : section === "territory" ? (
           <Territories userId={user.id} role={role} />
         ) : section === "moderation" ? (

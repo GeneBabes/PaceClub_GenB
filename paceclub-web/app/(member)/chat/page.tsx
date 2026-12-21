@@ -1,6 +1,5 @@
-import FullPage from "../../components/full-page";
-export const dynamic = "force-dynamic";
-export const metadata = { title: "Chat" };
+import { redirect } from "next/navigation";
+
 export default function Page() {
-  return <FullPage section="chat" />;
+  redirect("/community?tab=messages");
 }

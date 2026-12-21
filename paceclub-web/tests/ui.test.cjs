@@ -184,3 +184,180 @@ test('profile offers a labeled photo picker and saves only changed names', async
   assert.equal(host.querySelector('form button').disabled, false);
   assert.ok(!host.textContent.includes('Virtus'));
 });
+
+test('community replaces separate club and message navigation and opens only the selected view', async () => {
+  await renderShell();
+  assert.ok(host.querySelector('aside a[href="/community"]'));
+  assert.equal(host.querySelector('a[href="/clubs"], a[href="/chat"]'), null);
+  const params = new URLSearchParams();
+  const { CommunityHub } = load('app/components/community-hub.tsx', {
+    'next/navigation': { useSearchParams: () => params },
+    './social': { Community: () => 'feed content', Chat: () => 'messages content' },
+    './play': { Clubs: () => 'clubs content' },
+  });
+  let previousPanel;
+  for (const tab of ['feed', 'clubs', 'messages', 'unknown']) {
+    params.set('tab', tab);
+    await act(async () => root.render(React.createElement(CommunityHub, { userId: 'test' })));
+    const panel = host.querySelector('.community-entry');
+    assert.ok(panel);
+    assert.notEqual(panel, previousPanel);
+    previousPanel = panel;
+    const active = tab === 'unknown' ? 'feed' : tab;
+    const current = host.querySelector('nav a[aria-current="page"]');
+    assert.equal(current.getAttribute('href'), active === 'feed' ? '/community' : '/community?tab=' + active);
+    assert.equal(host.textContent, 'FeedClubsMessages' + active + ' content');
+  }
+});
+
+test('web navigation keeps Notification and omits hidden sections', async () => {
+  await renderShell();
+  for (const menu of host.querySelectorAll('.pc-nav')) {
+    assert.equal(menu.querySelector('a[href="/notifications"]').textContent, 'Notification');
+    assert.equal(menu.querySelector('a[href="/rewards"], a[href="/import"], a[href="/practice"], a[href="/play"], a[href="/territory"]'), null);
+  }
+});
+
+test('dashboard chart and level gauge preserve weekly totals and accessible XP progress', async () => {
+  const { DashboardView } = load('app/components/dashboard.tsx', {
+    './data': { km: value => value / 1000 },
+    '@/lib/activities': { statusLabel: value => value },
+  });
+  const dashboard = {
+    balances: { xp: 620, coins: 40 },
+    totals: { moving_seconds: 8100, distance_m: 18400, activities: 5 },
+    weeks: [2, 3].map(distance_km => ({ week_start: '2026-11-02', distance_km })),
+  };
+  await act(async () => root.render(React.createElement(DashboardView, { name: 'Alex', dashboard, recent: [] })));
+  assert.equal(host.querySelector('.chart-card circle title').textContent, '2026-11-02: 5.00 verified km');
+  assert.equal(host.querySelector('.level-label').textContent, 'Level 2');
+  const progress = host.querySelector('progress[aria-label="Progress to level 3"]');
+  assert.equal(progress.value, 120);
+  assert.equal(progress.max, 500);
+});
+
+test('weekly analytics fills inactive weeks and starts a new week at Monday midnight in Manila', () => {
+  const { weeklySeries } = load('app/components/weekly-activity.tsx', { './data': shellData });
+  const now = Date.parse('2026-12-20T16:00:00Z');
+  const weeks = weeklySeries([{ week_start: '2026-12-07', activities: 2, distance_km: 5, active_minutes: 45 }], now);
+  assert.equal(weeks.length, 12);
+  assert.equal(weeks.at(-1).date, '2026-12-21');
+  assert.equal(weeks.at(-2).activities, 0);
+  assert.equal(weeks.at(-3).distance_km, 5);
+  assert.equal(weeklySeries([], now - 1).at(-1).date, '2026-12-14');
+});
+
+test('weekly chart keeps pending counts separate and supports metric and week selection', async () => {
+  const { WeeklyActivity, weeklySeries } = load('app/components/weekly-activity.tsx', {
+    './data': { km: m => m / 1000 },
+  });
+  const data = { totals: { activities: 0, distance_m: 0 }, pending: 3, weeks: [] };
+  await act(async () => root.render(React.createElement(WeeklyActivity, { data })));
+  assert.match(host.textContent, /0 \/ 12active weeks/);
+  assert.match(host.textContent, /3 pending or flagged across all types/);
+  data.weeks = [{ week_start: weeklySeries([]).at(-1).date, activities: 2, active_minutes: 45, distance_km: 5 }];
+  await act(async () => root.render(React.createElement(WeeklyActivity, { data })));
+  assert.match(host.textContent, /1 \/ 12active weeks/);
+  assert.match(host.textContent, /5.00 km/);
+  const line = host.querySelector('.weekly-line polyline');
+  assert.equal(line.getAttribute('points').split(' ').length, 12);
+  assert.match(line.getAttribute('points'), /10\.5,100 11\.5,0$/);
+  assert.equal(host.querySelectorAll('.week-point').length, 12);
+  await click(host.querySelectorAll('.weekly-heading button')[1]);
+  await click(host.querySelectorAll('.week-column')[11]);
+  assert.match(host.querySelector('.weekly-summary').textContent, /Week of .*45.0 min/);
+  await click(host.querySelectorAll('.weekly-heading button')[2]);
+  assert.match(host.querySelector('.weekly-summary').textContent, /2 sessions/);
+});
+
+test('Analytics sample mode shows trends separately and restores account data', async () => {
+  const data = { totals: { distance_m: 0, activities: 0 }, pending: 2, weeks: [], bests: [] };
+  const mode = load('app/components/sample-mode.tsx');
+  const { Analytics } = load('app/components/overview.tsx', {
+    './sample-mode': mode,
+    './data': { ...shellData, Feedback: () => null, useAction: () => ({}),
+      useData: () => ({ data }), km: value => value / 1000 },
+    './dashboard': {}, '../(member)/loading': {},
+  });
+  await act(async () => root.render(React.createElement(mode.SampleModeProvider, null, React.createElement(Analytics))));
+  const toggle = host.querySelector('.toolbar button');
+  assert.equal(toggle.textContent, 'Show sample data');
+  await click(toggle);
+  assert.match(host.querySelector('[role="status"]').textContent, /Sample data/);
+  assert.equal(host.querySelector('.toolbar select').value, 'ride');
+  assert.equal(host.querySelectorAll('.analytics-trends svg').length, 1);
+  assert.match(host.textContent, /1 \/ 12active weeks/);
+  assert.match(host.querySelector('.weekly-summary').textContent, /167.00 km/);
+  await click(host.querySelectorAll('.weekly-heading button')[1]);
+  assert.match(host.querySelector('.weekly-summary').textContent, /402.0 min/);
+  await click(host.querySelectorAll('.weekly-heading button')[2]);
+  assert.match(host.querySelector('.weekly-summary').textContent, /1 session /);
+  assert.equal(host.querySelector('.analytics-insight'), null);
+  assert.equal(toggle.textContent, 'Show my data');
+  await click(toggle);
+  assert.match(host.textContent, /0 \/ 12active weeks/);
+  assert.match(host.textContent, /2 pending or flagged/);
+  assert.equal(data.weeks.length, 0);
+});
+
+test('only the sample owner sees the same ride on Overview and Analytics with a shared opt-out', async () => {
+  const mode = load('app/components/sample-mode.tsx');
+  const dashboard = { totals: { distance_m: 0, activities: 0, moving_seconds: 0 },
+    balances: { xp: 0, coins: 0 }, pending: 0, weeks: [], bests: [] };
+  const { Overview, Analytics } = load('app/components/overview.tsx', {
+    './sample-mode': mode, '../(member)/loading': {},
+    '@/lib/activities': { statusLabel: v => v },
+    './data': { ...shellData, Feedback: () => null, useAction: () => ({}),
+      useData: key => ({ data: key === 'overview' ? { dashboard, recent: [] } : { ...dashboard, empty: true } }),
+      km: v => v / 1000 },
+  });
+  for (const page of [Overview, Analytics]) {
+    await act(async () => root.render(React.createElement(page, { name: 'Alex' })));
+    assert.doesNotMatch(host.textContent, /sample data|167 km|167.00 km|Show my data/i);
+    assert.equal(host.querySelector('.recent-row, .toolbar button, .dashboard-heading button'), null);
+  }
+  const show = async page => act(async () => root.render(React.createElement(mode.SampleModeProvider, null,
+    React.createElement(page, { name: 'Alex' }))));
+  await show(Overview);
+  assert.match(host.querySelector('.recent-row').textContent, /Cycling.*6 h 42 min.*167 km/);
+  assert.match(host.querySelector('.dashboard-stats').textContent, /167 km.*6h 42m/);
+  await show(Analytics);
+  assert.match(host.querySelector('.weekly-summary').textContent, /167.00 km/);
+  await click(host.querySelector('.toolbar button'));
+  await show(Overview);
+  assert.equal(host.querySelector('.recent-row'), null);
+  assert.equal(host.querySelector('.dashboard-heading button').textContent, 'Show sample data');
+  await click(host.querySelector('.dashboard-heading button'));
+  await show(Analytics);
+  assert.equal(host.querySelector('.toolbar button').textContent, 'Show my data');
+});
+
+test('member layout enables sample mode only for the configured verified email', async () => {
+  const previous = process.env.PACECLUB_SAMPLE_OWNER_EMAIL;
+  const user = { id: 'one', email: 'owner@example.com', email_confirmed_at: '2026-01-01' };
+  const provider = () => null;
+  const Layout = load('app/(member)/layout.tsx', {
+    '@/lib/account': { loadAccount: async () => ({
+      user, profile: { display_name: 'Alex', is_active: true }, complete: true,
+      supabase: { rpc: async () => ({ data: 'moderator' }) },
+    }) },
+    '../components/sample-mode': { SampleModeProvider: provider },
+    '../components/app-shell': { AppShell: () => null },
+  }).default;
+  const enabled = async () => (await Layout({ children: 'page' })).props.children.type === provider;
+  try {
+    delete process.env.PACECLUB_SAMPLE_OWNER_EMAIL;
+    assert.equal(await enabled(), false);
+    process.env.PACECLUB_SAMPLE_OWNER_EMAIL = 'Owner@example.com';
+    assert.equal(await enabled(), true);
+    user.email_confirmed_at = null;
+    assert.equal(await enabled(), false);
+    user.email_confirmed_at = '2026-01-01';
+    user.id = 'two';
+    user.email = 'new@example.com';
+    assert.equal(await enabled(), false);
+  } finally {
+    if (previous === undefined) delete process.env.PACECLUB_SAMPLE_OWNER_EMAIL;
+    else process.env.PACECLUB_SAMPLE_OWNER_EMAIL = previous;
+  }
+});

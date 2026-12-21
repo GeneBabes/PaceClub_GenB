@@ -4,6 +4,7 @@ import "./full.css";
 import type { Metadata } from "next";
 import "./globals.css";
 import "./premium.css";
+import "./glass.css";
 import { AppToaster } from "./components/toaster";
 
 export const metadata: Metadata = {
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" data-scroll-behavior="smooth">
       <body>{children}<AppToaster /></body>
     </html>
   );

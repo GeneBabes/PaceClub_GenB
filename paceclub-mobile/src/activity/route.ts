@@ -1,44 +1,59 @@
 import type { Point } from "./model";
+import type { Geometry } from "../full/types";
+
+type Sample = Pick<Point, "latitude" | "longitude" | "segment">;
 export function routeGeometry(
-  points: Pick<Point, "latitude" | "longitude" | "segment">[],
-  width = 320,
-  height = 220,
+  points: Sample[], width = 320, height = 220, areas: Geometry[] = [],
+  camera = { zoom: 0, x: 0, y: 0 },
 ) {
-  if (!points.length) return { paths: [] as string[], first: null, last: null };
-  const rad = Math.PI / 180,
-    origin = points[0];
-  const raw = points.map((p) => ({
-    x:
-      (((p.longitude - origin.longitude + 540) % 360) - 180) *
-      Math.cos(origin.latitude * rad),
-    y: -(p.latitude - origin.latitude),
-    segment: p.segment,
-  }));
-  let minX = Infinity,
-    minY = Infinity,
-    maxX = -Infinity,
-    maxY = -Infinity;
-  for (const p of raw) {
-    minX = Math.min(minX, p.x);
-    minY = Math.min(minY, p.y);
-    maxX = Math.max(maxX, p.x);
-    maxY = Math.max(maxY, p.y);
+  const rings = areas.map(g => g.type === "Polygon"
+    ? g.coordinates as number[][][] : (g.coordinates as number[][][][]).flat());
+  // Web Mercator in world units, wrapping around the first point at the date line.
+  const origin = points[0]?.longitude ?? rings[0]?.[0]?.[0]?.[0] ?? 0;
+  function project(lon: number, lat: number) {
+    const angle = Math.max(-85.05112878, Math.min(85.05112878, lat)) * Math.PI / 180;
+    return {
+      x: (origin + ((lon - origin + 540) % 360)) / 360,
+      y: (1 - Math.asinh(Math.tan(angle)) / Math.PI) / 2,
+    };
   }
-  const scale = Math.min(
-    (width - 40) / Math.max(maxX - minX, 0.0001),
-    (height - 40) / Math.max(maxY - minY, 0.0001),
-  );
-  const projected = raw.map((p) => ({
-    x: (p.x - (minX + maxX) / 2) * scale + width / 2,
-    y: (p.y - (minY + maxY) / 2) * scale + height / 2,
-    segment: p.segment,
-  }));
+  const route = points.map(p => project(p.longitude, p.latitude));
+  const polygons = rings.map(area => area.map(ring => ring.map(([x,y]) => project(x,y))));
+  const bounds = route.length ? route : polygons[0]?.flat() ?? [];
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const p of bounds) {
+    left = Math.min(left, p.x);
+    right = Math.max(right, p.x);
+    top = Math.min(top, p.y);
+    bottom = Math.max(bottom, p.y);
+  }
+  if (!bounds.length) left = top = right = bottom = 0.5;
+  const fit = Math.min(route.length ? 17 : 18, Math.floor(Math.log2(Math.min(
+    (width - 48) / (right - left), (height - 48) / (bottom - top),
+  ) / 256)));
+  const zoom = Math.max(0, Math.min(19, fit + camera.zoom));
+  const count = 2 ** zoom, size = 256 * count;
+  const x0 = Math.round((left + right) * size / 2 - width / 2 - camera.x);
+  const y0 = Math.round((top + bottom) * size / 2 - height / 2 - camera.y);
+  const screen = (p: {x: number; y: number}) => ({ x: p.x * size - x0, y: p.y * size - y0 });
+  const pair = (p: ReturnType<typeof screen>) => p.x.toFixed(1) + "," + p.y.toFixed(1);
+  const outlines = polygons.map(area => area.filter(r => r.length).map(r =>
+    "M" + r.map(p => pair(screen(p))).join(" L") + " Z").join(" "));
   const paths: string[] = [];
-  for (let i = 0; i < projected.length; i++) {
-    const p = projected[i];
-    if (i === 0 || p.segment !== projected[i - 1].segment)
-      paths.push(`M${p.x.toFixed(1)},${p.y.toFixed(1)}`);
-    else paths[paths.length - 1] += ` L${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+  route.forEach((p,i) => {
+    const xy = pair(screen(p));
+    if (!i || points[i].segment !== points[i-1].segment) paths.push("M" + xy);
+    else paths[paths.length-1] += " L" + xy;
+  });
+  const tiles = [];
+  for (let x = Math.floor(x0 / 256); x * 256 < x0 + width; x++) {
+    for (let y = Math.max(0, Math.floor(y0 / 256)); y < count && y * 256 < y0 + height; y++) {
+      const column = ((x % count) + count) % count;
+      tiles.push({ key: [zoom,x,y].join("/"), left: x * 256 - x0, top: y * 256 - y0,
+        uri: `https://tile.openstreetmap.org/${zoom}/${column}/${y}.png` });
+    }
   }
-  return { paths, first: projected[0], last: projected[projected.length - 1] };
+  return { paths, outlines, tiles, zoom, fit,
+    first: route.length ? screen(route[0]) : null,
+    last: route.length > 1 ? screen(route[route.length-1]) : null };
 }

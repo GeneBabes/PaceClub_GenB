@@ -1,18 +1,19 @@
 "use client";
 import { useState } from "react";
-import type { Dashboard, Item, Notice, RemoteActivity } from "@/lib/full-types";
+import type { ActivityType, Dashboard, Item, Notice, RemoteActivity } from "@/lib/full-types";
 import {
   checked,
   db,
   date,
   Feedback,
-  km,
   minutes,
   rpc,
   useAction,
   useData,
 } from "./data";
+import { SampleNotice, useSampleMode } from "./sample-mode";
 import { Chart } from "./charts";
+import { sampleActivity, WeeklyActivity } from "./weekly-activity";
 import Loading from "../(member)/loading";
 import { DashboardView } from "./dashboard";
 export function Overview({ name }: { name: string }) {
@@ -32,9 +33,11 @@ export function Overview({ name }: { name: string }) {
     }),
     ["activities", "reward_ledger"],
   );
+  const { sample, toggle } = useSampleMode(q.data?.recent.length === 0);
   return <>
     {q.busy && !q.data ? <Loading /> : <Feedback state={q} />}
-    {q.data && <DashboardView name={name} dashboard={q.data.dashboard} recent={q.data.recent} />}
+    {q.data && <DashboardView name={name} dashboard={sample ? { ...q.data.dashboard, ...sampleActivity() } : q.data.dashboard}
+      recent={q.data.recent} sample={sample} onToggleSample={toggle} />}
   </>;
 }
 
@@ -47,30 +50,39 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 export function Analytics() {
-  const [type, setType] = useState("walk"),
+  const [type, setType] = useState<ActivityType>("walk"),
     [distance, setDistance] = useState(1000),
     [insight, setInsight] = useState("");
   const a = useAction();
   const q = useData(
     "analytics-" + type,
-    () => rpc<Dashboard>("pc_dashboard", { p_type: type }),
+    async () => {
+      const dashboard = await rpc<Dashboard>("pc_dashboard", { p_type: type });
+      // An empty category alone does not mean the account has no activity.
+      const empty = !dashboard.totals.activities && !dashboard.pending &&
+        checked(await db().from("activities").select("id").limit(1))?.length === 0;
+      return { ...dashboard, empty };
+    },
     ["activities"],
   );
-  const weeks = q.data?.weeks || [];
-  const bests = (q.data?.bests || [])
+  const { sample, toggle } = useSampleMode(q.data?.empty === true);
+  const stats = sample ? sampleActivity() : q.data;
+  const weeks = stats?.weeks || [];
+  const paced = weeks.filter(w => w.pace_min_per_km != null);
+  const bests = (stats?.bests || [])
     .filter((b) => b.distance_m === distance)
     .reverse();
   return (
     <>
       <PageTitle
         eyebrow="KNOW YOUR PROGRESS"
-        title="Every little bit adds up."
+        title="Activity trends"
         text="Verified activity data, with pending sessions kept separate."
       />
       <div className="toolbar">
         <label>
           Activity type
-          <select value={type} onChange={(e) => setType(e.target.value)}>
+          <select disabled={sample} value={sample ? "ride" : type} onChange={(e) => setType(e.target.value as ActivityType)}>
             <option value="walk">Walking</option>
             <option value="run">Running</option>
             <option value="ride">Cycling</option>
@@ -89,68 +101,43 @@ export function Analytics() {
             ))}
           </select>
         </label>
+        {toggle && <button className="secondary" onClick={toggle}>
+          {sample ? "Show my data" : "Show sample data"}
+        </button>}
       </div>
-      <Feedback state={q} />
-      {q.data && (
+      {sample ? <SampleNotice /> : <Feedback state={q} />}
+      {stats && (
         <>
-          <div className="stat-grid">
-            <Stat
-              label="Verified kilometres"
-              value={km(q.data.totals.distance_m)}
-            />
-            <Stat
-              label="Verified activities"
-              value={String(q.data.totals.activities)}
-            />
-            <Stat label="Pending or flagged" value={String(q.data.pending)} />
-          </div>
-          <div className="pc-grid">
-            <Chart
-              title="Weekly distance"
-              unit="km"
-              points={weeks.map((w) => ({
-                label: w.week_start,
-                value: Number(w.distance_km),
-              }))}
-            />
-            <Chart
+          <WeeklyActivity key={type + sample} data={stats} />
+          <div className="analytics-trends">
+            {!!paced.length && <Chart
               title="Pace trend"
               unit="min / km"
               line
-              points={weeks
-                .filter((w) => w.pace_min_per_km !== null)
+              points={paced
                 .map((w) => ({
                   label: w.week_start,
                   value: Number(w.pace_min_per_km),
                 }))}
-            />
-            <Chart
-              title="Activity time"
-              unit="active minutes"
-              points={weeks.map((w) => ({
-                label: w.week_start,
-                value: Number(w.active_minutes),
-              }))}
-            />
-            <Chart
-              title="Personal-best progress"
+            />}
+            {!!bests.length && <Chart
+              title={`Personal-best progress (${distance / 1000} km)`}
               unit="elapsed minutes"
               line
               points={bests.map((b) => ({
                 label: b.started_at.slice(0, 10),
                 value: Number(b.best_seconds) / 60,
               }))}
-            />
+            />}
           </div>
+          {!sample && !bests.length && <p className="muted">No verified GPS best for {distance / 1000} km yet.</p>}
           <p className="muted">
             Weeks use Philippine time. Moving time comes from reliable GPS
             intervals. Personal bests use elapsed time to the fixed distance
             within the first uninterrupted segment; pauses cannot improve a
             result.
           </p>
-          <section className="card">
-            <p className="eyebrow">YOUR WEEK, EXPLAINED</p>
-            <h2>A moment to reflect.</h2>
+          {!sample && <section className="analytics-insight">
             <button
               disabled={a.busy}
               onClick={() =>
@@ -176,7 +163,7 @@ export function Analytics() {
             </button>
             <Feedback state={a} />
             {insight && <p className="insight">{insight}</p>}
-          </section>
+          </section>}
         </>
       )}
     </>
@@ -304,7 +291,7 @@ export function Notifications() {
     <>
       <PageTitle
         eyebrow="STAY IN THE LOOP"
-        title="Your updates."
+        title="Notification"
         text="Activity decisions, challenge results, and changes in your play zones."
       />
       <Feedback state={q} />

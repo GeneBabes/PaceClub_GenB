@@ -1,6 +1,5 @@
-import { ArrowUpRight, Award, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { getClan } from "@/lib/onboarding";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loadAccount } from "@/lib/account";
 import AccountPanel from "../../account-panel";
@@ -38,13 +37,6 @@ export default async function ProfilePage() {
               <p>{clan.description}</p>
             </section>
           )}
-          <section>
-            <h2><Award size={20} aria-hidden="true" /> Rewards</h2>
-            <p>Choose a frame or title from the rewards you?ve earned.</p>
-            <Link className="secondary-link" href="/rewards">
-              View rewards <ArrowUpRight size={16} aria-hidden="true" />
-            </Link>
-          </section>
         </aside>
       </div>
     </div>
