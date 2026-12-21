@@ -1,7 +1,8 @@
 "use client";
 import { Camera, LogOut } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { ProfilePhotoContext, useProfilePhoto } from "./components/profile-photo";
+import { useContext, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { browserClient } from "@/lib/supabase/browser";
@@ -33,32 +34,12 @@ export default function AccountPanel({
 }) {
   const router = useRouter();
   const [supabase] = useState(browserClient);
-  const [path, setPath] = useState(profile?.avatar_path ?? null);
-  const [avatar, setAvatar] = useState<string | null>(null);
+  const shared = useContext(ProfilePhotoContext);
+  const standalone = useProfilePhoto(!shared && profile?.is_active ? profile.avatar_path : null, browserClient);
+  const { url: avatar, setPath, error: photoError, onError } = shared ?? standalone;
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState(profile?.display_name || "");
   const [message, setMessage] = useState(initialError);
-
-  useEffect(() => {
-    let live = true;
-    setAvatar(null);
-    if (!path || !profile?.is_active) return;
-    async function refresh() {
-      const { data, error } = await supabase.storage
-        .from("avatars")
-        .createSignedUrl(path!, 300);
-      if (live) {
-        setAvatar(data?.signedUrl ?? null);
-        if (error) setMessage(error.message);
-      }
-    }
-    void refresh();
-    const timer = setInterval(() => void refresh(), 240_000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [path, profile?.is_active, supabase]);
 
   async function login(provider: "google" | "facebook") {
     setBusy(true);
@@ -172,6 +153,7 @@ export default function AccountPanel({
                           : undefined
                       }
                       src={avatar}
+                      onError={onError}
                       alt={`${profile.display_name}'s profile picture`}
                     />
                   ) : (
@@ -202,6 +184,7 @@ export default function AccountPanel({
                   )}
                 </div>
               </div>
+              {photoError && <p role="status">{photoError}</p>}
               {profilePage && <p className="profile-hint">Use the camera icon to upload a JPG, PNG or WebP up to 2 MiB.</p>}
               {profile.is_active && !continueHref && (
                 <form
