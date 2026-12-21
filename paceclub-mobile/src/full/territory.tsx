@@ -93,7 +93,7 @@ export function Territory() {
     layers = active && q.data && { zone: active, land: q.data.land, board: q.data.board, userId };
   return (
     <Frame
-      title="Explore. Complete a loop."
+      title="Make a loop. Make your mark."
       subtitle="Claim only inside approved play zones. These are game boundaries, not permission to enter property."
     >
       <Feedback state={q} />

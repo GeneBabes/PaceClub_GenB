@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useData, checked, db, rpc } from "./data";
+import { rose, sunrise, ThemeContext } from "../components/theme";
 import { useAuth } from "../providers/AuthProvider";
 import type { Item } from "./types";
 import type { Profile, OnboardingRow } from "./onboarding-rules";
@@ -51,7 +52,14 @@ function useAccount() {
 }
 export function FullProvider({ children }: { children: ReactNode }) {
   const value = useAccount();
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  const warm = value.data?.items.some(item => item.name === "Sunrise theme");
+  return (
+    <Context.Provider value={value}>
+      <ThemeContext.Provider value={warm ? sunrise : rose}>
+        {children}
+      </ThemeContext.Provider>
+    </Context.Provider>
+  );
 }
 export function useAccountData() {
   const value = useContext(Context);

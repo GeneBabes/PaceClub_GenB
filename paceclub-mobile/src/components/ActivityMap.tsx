@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { Animated, Image, Linking, PanResponder, Pressable, Text, View } from "react-native";
+import { Animated, Image, Linking, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
+import { colors, useTheme } from "./theme";
 import { routeGeometry } from "../activity/route";
 import type { Point } from "../activity/model";
 import type { Territory, Zone } from "../full/types";
@@ -18,6 +19,7 @@ const headers = { "User-Agent": "PaceClub/1.0 (com.paceclub.student)" };
 export function ActivityMap({ points = empty, layers, partial, live }: {
   points?: Point[]; layers?: ZoneLayers; partial?: boolean; live?: boolean;
 }) {
+  const { accent } = useTheme();
   const [width, setWidth] = useState(320);
   const [camera, setCamera] = useState(initial);
   const [failed, setFailed] = useState(false);
@@ -44,7 +46,7 @@ export function ActivityMap({ points = empty, layers, partial, live }: {
   const end = partial ? "last displayed point" : live ? "latest point" : "finish";
   return (
     <View style={{ gap: 6 }}>
-      {!points.length && !layers && <Text>{live ? "Waiting for a GPS fix." : "No GPS samples available."}</Text>}
+      {!points.length && !layers && <Text style={styles.caption}>{live ? "Waiting for a GPS fix." : "No GPS samples available."}</Text>}
       {(!!points.length || !!layers) && <>
         <View style={{ height, overflow: "hidden", borderRadius: 14, backgroundColor: "#edf2ea" }}
           onLayout={e => setWidth(Math.max(64, Math.round(e.nativeEvent.layout.width)))}
@@ -72,24 +74,33 @@ export function ActivityMap({ points = empty, layers, partial, live }: {
           </Svg>
           </Animated.View>
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
+        <View style={styles.toolbar}>
           {["−", "+", "Fit"].map((title,i) => (
             <Pressable key={title} accessibilityRole="button" accessibilityLabel={["Zoom out","Zoom in","Fit map"][i]}
               onPress={() => i === 2 ? setCamera(initial) : zoom(i ? 1 : -1)}
-              style={{ padding: 12, minWidth: 44 }}>
-              <Text style={{ fontWeight: "700", color: "#245741" }}>{title}</Text>
+              style={({ pressed }) => [styles.control, pressed && { backgroundColor: colors.surface }]}>
+              <Text style={{ fontWeight: "700", color: colors.ink }}>{title}</Text>
             </Pressable>
           ))}
-          <Text accessibilityRole="link" style={{ fontSize: 11, textDecorationLine: "underline" }}
+          <Text accessibilityRole="link" style={{ fontSize: 12, color: accent, textDecorationLine: "underline", paddingVertical: 10 }}
             onPress={() => void Linking.openURL("https://www.openstreetmap.org/copyright")}>
             © OpenStreetMap contributors
           </Text>
         </View>
-        {!!label && <Text accessibilityLiveRegion="polite">{label}</Text>}
-        {!!points.length && <Text>Blue route · Green start{map.last ? " · Red " + end : ""}. Gaps show pauses or missing GPS samples.</Text>}
-        {partial && <Text>Showing the first 25,000 samples.</Text>}
-        {failed && <Text>Some street tiles could not load.</Text>}
+        {!!label && <Text style={styles.caption} accessibilityLiveRegion="polite">{label}</Text>}
+        {!!points.length && <Text style={styles.caption}>Blue route · Green start{map.last ? " · Red " + end : ""}. Gaps show pauses or missing GPS samples.</Text>}
+        {partial && <Text style={styles.caption}>Showing the first 25,000 samples.</Text>}
+        {failed && <Text style={styles.caption}>Some street tiles could not load.</Text>}
       </>}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  toolbar: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
+  control: {
+    padding: 11, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center",
+    backgroundColor: colors.light, borderRadius: 12, borderWidth: 1, borderColor: colors.border,
+  },
+  caption: { color: colors.muted, fontSize: 13, lineHeight: 20 },
+});

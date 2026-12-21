@@ -1,3 +1,4 @@
+import { colors } from "../components/theme";
 import { Stack } from "expo-router";
 import { FullProvider } from "../full/Context";
 import { StatusBar } from "expo-status-bar";
@@ -9,16 +10,17 @@ export default function Layout() {
     <AuthProvider>
       <RecorderProvider>
         <FullProvider>
-          <StatusBar style="dark" />
+          <StatusBar style="light" />
           <Stack
             screenOptions={{
-              headerStyle: { backgroundColor: "#f3f1e9" },
-              headerTintColor: "#193b32",
+              headerStyle: { backgroundColor: colors.canvas },
+              headerTintColor: colors.ink,
               headerShadowVisible: false,
-              contentStyle: { backgroundColor: "#f3f1e9" },
+              contentStyle: { backgroundColor: colors.canvas },
             }}
           >
             <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="account" options={{ title: "Account" }} />
             <Stack.Screen
               name="record"
               options={{ title: "Record activity" }}
@@ -33,11 +35,11 @@ export default function Layout() {
             />
             <Stack.Screen
               name="hub/[section]"
-              options={{ title: "PaceClub" }}
+              options={{ headerShown: false }}
             />
             <Stack.Screen
               name="onboarding"
-              options={{ title: "Your first steps" }}
+              options={{ headerShown: false }}
             />
             <Stack.Screen
               name="auth/callback"

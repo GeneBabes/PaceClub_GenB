@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { View } from "react-native";
 import { router } from "expo-router";
 import { useAccountData } from "./Context";
 import { useRecorder } from "../providers/RecorderProvider";
-import { checked, db, useAction } from "./data";
-import { Button, Card, Feedback, Field, Frame, H, P, Photo } from "./ui";
+import { cancelled, checked, db, useAction } from "./data";
+import { Button, Card, Feedback, Field, Frame, H, P, Photo, ui } from "./ui";
 import { CLANS } from "./onboarding-rules";
 import { pickPhoto, uploadPhoto } from "./photos";
 import { disablePush } from "./push";
@@ -13,19 +14,25 @@ export function Profile() {
     [draftName, setName] = useState<string | null>(null),
     a = useAction(),
     recorder = useRecorder();
+  const clan = CLANS.find(c => c.id === p.clan_id);
   const name = draftName ?? p.display_name;
   return (
-    <Frame title="Make it yours.">
+    <Frame title="My profile" subtitle="Update how you appear to other PaceClub members.">
       <Feedback state={a} />
       <Card>
-        <Photo
-          path={p.avatar_path}
-          bucket="avatars"
-          avatar
-          gold={account.data?.items.some((i) => i.type === "avatar_frame")}
-        />
-        <H>{p.display_name}</H>
-        <P>{CLANS.find((c) => c.id === p.clan_id)?.name}</P>
+        <View style={ui.row}>
+          <Photo
+            path={p.avatar_path}
+            bucket="avatars"
+            avatar
+            name={p.display_name}
+            gold={account.data?.items.some((i) => i.type === "avatar_frame")}
+          />
+          <View style={{ flex: 1 }}>
+            <H>{p.display_name}</H>
+            <P>{clan?.name}</P>
+          </View>
+        </View>
         {account.data?.items
           .filter((i) => i.type === "badge")
           .map((i) => (
@@ -40,7 +47,7 @@ export function Profile() {
           maxLength={80}
         />
         <Button
-          disabled={a.busy}
+          disabled={a.busy || !name.trim()}
           onPress={() =>
             void a.run(async () => {
               checked(
@@ -63,7 +70,7 @@ export function Profile() {
           onPress={() =>
             void a.run(async () => {
               const photo = await pickPhoto();
-              if (!photo) return;
+              if (!photo) return cancelled;
               const path = await uploadPhoto(photo, p.id, "avatars");
               try {
                 checked(
@@ -85,6 +92,12 @@ export function Profile() {
           Change profile picture
         </Button>
       </Card>
+      {clan && (
+        <Card>
+          <H>My clan</H>
+          <P>{clan.name} · {clan.description}</P>
+        </Card>
+      )}
       <Button
         secondary
         disabled={a.busy}

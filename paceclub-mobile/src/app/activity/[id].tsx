@@ -87,9 +87,9 @@ export default function ReviewScreen() {
         <Metrics activity={a} seconds={a.activeMs / 1000} />
         {points ? (
           <RouteTrace points={points} />
-        ) : (
+        ) : !error ? (
           <Text style={ui.text}>Loading route…</Text>
-        )}
+        ) : null}
         <Text style={ui.text}>
           Elapsed time: {duration((a.endedAt! - a.startedAt) / 1000)} ·{" "}
           {a.pointCount} GPS samples
@@ -139,7 +139,7 @@ export default function ReviewScreen() {
             Submit activity
           </Button>
           <Button
-            secondary
+            danger
             disabled={r.busy}
             onPress={() =>
               Alert.alert(

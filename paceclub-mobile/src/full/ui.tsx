@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   Alert,
   Image,
-  ScrollView,
   Text,
   TextInput,
   View,
@@ -10,34 +9,27 @@ import {
   Pressable,
   type KeyboardTypeOptions,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { router } from "expo-router";
-import { Button, ui } from "../components/ActivityUI";
-import { useAccountData } from "./Context";
+import { CommunityTabs, TopBar } from "../components/Navigation";
+import { router, useLocalSearchParams } from "expo-router";
+import { Button, Screen, ui } from "../components/ActivityUI";
+import { colors, useTheme } from "../components/theme";
 import { checked, db } from "./data";
 export { Button, ui };
 export const styles = StyleSheet.create({
   input: {
-    borderWidth: 1,
-    borderColor: "#c5d2c9",
-    borderRadius: 10,
-    padding: 13,
-    backgroundColor: "#fff",
-    color: "#193b32",
-    minHeight: 48,
+    borderWidth: 1, borderColor: colors.fieldBorder, borderRadius: 11,
+    padding: 13, backgroundColor: colors.field, color: colors.ink, minHeight: 48,
+    fontSize: 16,
   },
-  nav: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 20,
-    backgroundColor: "#e2ebdf",
+  choice: {
+    paddingHorizontal: 13, paddingVertical: 10, minHeight: 44, maxWidth: "100%",
+    borderRadius: 12, borderWidth: 1, borderColor: colors.border,
+    backgroundColor: colors.light, justifyContent: "center",
   },
   divider: {
-    borderTopWidth: 1,
-    borderColor: "#e2e7df",
-    paddingTop: 12,
-    gap: 10,
+    borderTopWidth: 1, borderColor: colors.border, paddingTop: 12, gap: 10,
   },
+  pageTitle: { gap: 9, marginBottom: 3 },
 });
 export function P({
   children,
@@ -46,13 +38,15 @@ export function P({
   children: ReactNode;
   note?: boolean;
 }) {
-  return <Text style={note ? ui.note : ui.text}>{children}</Text>;
+  const { tint } = useTheme();
+  return <Text style={note ? [ui.note, { backgroundColor: tint }] : ui.text}>{children}</Text>;
 }
 export function H({ children }: { children: ReactNode }) {
-  return <Text style={ui.heading}>{children}</Text>;
+  return <Text accessibilityRole="header" style={ui.heading}>{children}</Text>;
 }
-export function Card({ children }: { children: ReactNode }) {
-  return <View style={ui.card}>{children}</View>;
+export function Card({ children, highlighted = false }: { children: ReactNode; highlighted?: boolean }) {
+  const { primary } = useTheme();
+  return <View style={[ui.card, highlighted && { borderColor: primary }]}>{children}</View>;
 }
 export function Field({
   label,
@@ -69,18 +63,25 @@ export function Field({
   keyboardType?: KeyboardTypeOptions;
   maxLength?: number;
 }) {
+  const [focused, setFocused] = useState(false);
+  const { primary } = useTheme();
   return (
     <View style={{ gap: 6 }}>
-      <P>{label}</P>
+      <Text style={ui.label}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         value={value}
         onChangeText={onChange}
+        keyboardAppearance="dark"
+        selectionColor={primary}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         multiline={multiline}
         keyboardType={keyboardType}
         maxLength={maxLength}
         style={[
           styles.input,
+          focused && { borderColor: primary },
           multiline && { minHeight: 90, textAlignVertical: "top" },
         ]}
       />
@@ -98,9 +99,10 @@ export function Choices({
   options: { id: string; label: string }[];
   onChange: (x: string) => void;
 }) {
+  const { primary, tint } = useTheme();
   return (
     <View style={{ gap: 8 }}>
-      <P>{label}</P>
+      <Text style={ui.label}>{label}</Text>
       <View style={ui.row}>
         {options.map((o) => (
           <Pressable
@@ -108,14 +110,15 @@ export function Choices({
             accessibilityRole="radio"
             accessibilityState={{ checked: o.id === value }}
             onPress={() => onChange(o.id)}
-            style={[
-              styles.nav,
-              o.id === value && { backgroundColor: "#245741" },
+            style={({ pressed }) => [
+              styles.choice,
+              o.id === value && { backgroundColor: tint, borderColor: primary },
+              pressed && ui.pressed,
             ]}
           >
             <Text
               style={{
-                color: o.id === value ? "white" : "#245741",
+                color: o.id === value ? primary : colors.ink,
                 fontWeight: "600",
               }}
             >
@@ -132,12 +135,13 @@ export function Feedback({
 }: {
   state: { error?: string; message?: string; loading?: boolean };
 }) {
+  const { tint } = useTheme();
   const text =
     state.error || state.message || (state.loading ? "Loading…" : "");
   return text ? (
     <Text
       accessibilityLiveRegion="polite"
-      style={[ui.note, state.error ? ui.error : null]}
+      style={[ui.note, state.error ? ui.error : { backgroundColor: tint }]}
     >
       {text}
     </Text>
@@ -161,69 +165,44 @@ export function LinkButton({
     </Button>
   );
 }
-export const sections = [
-  ["home", "Home"],
-  ["play", "Play"],
-  ["clubs", "Clubs"],
-  ["community", "Community"],
-  ["chat", "Chat"],
-  ["history", "History"],
-  ["analytics", "Analytics"],
-  ["territory", "Territory"],
-  ["rewards", "Rewards"],
-  ["notifications", "Inbox"],
-  ["safety", "Check-ins"],
-  ["profile", "Profile"],
-] as const;
-export function Frame({
-  title,
-  subtitle,
-  children,
-}: {
+const eyebrows: Record<string, string> = {
+  home: "YOUR PACE, IN PERSPECTIVE",
+  history: "YOUR MOVEMENT, ALL TOGETHER",
+  analytics: "KNOW YOUR PROGRESS",
+  community: "SMALL WINS, SHARED",
+  clubs: "BETTER TOGETHER",
+  chat: "A COMMUNITY IN CONVERSATION",
+  play: "FIND YOUR NEXT STEP",
+  territory: "EXPLORE A LITTLE FURTHER",
+  rewards: "A LITTLE MORE YOU",
+  notifications: "STAY IN THE LOOP",
+  profile: "ACCOUNT",
+  safety: "CHECK-INS",
+  moderation: "MODERATION",
+};
+
+export function Frame({ title, subtitle, children }: {
   title: string;
   subtitle?: string;
   children: ReactNode;
 }) {
-  const account = useAccountData();
-  const sunrise = account.data?.items.some((i) => i.name === "Sunrise theme");
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const { accent } = useTheme();
   return (
-    <SafeAreaView
-      edges={["bottom", "left", "right"]}
-      style={[ui.screen, sunrise && { backgroundColor: "#fff0dc" }]}
-    >
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={ui.content}
-      >
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ gap: 8 }}
-        >
-          {sections.map(([id, name]) => (
-            <Pressable
-              key={id}
-              style={styles.nav}
-              onPress={() =>
-                router.replace({
-                  pathname: "/hub/[section]",
-                  params: { section: id },
-                })
-              }
-              accessibilityRole="button"
-            >
-              <Text style={{ color: "#245741" }}>{name}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-        <Text style={ui.eyebrow}>PACECLUB / YOUR PACE</Text>
-        <Text style={ui.title}>{title}</Text>
+    <Screen full header={<TopBar section={section} />}>
+      {section && <CommunityTabs section={section} />}
+      <View style={styles.pageTitle}>
+        <Text style={[ui.eyebrow, { color: accent }]}>
+          {section ? eyebrows[section] || "PACECLUB" : "YOUR FIRST STEPS"}
+        </Text>
+        <Text accessibilityRole="header" style={ui.title}>{title}</Text>
         {subtitle && <P>{subtitle}</P>}
-        {children}
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+      {children}
+    </Screen>
   );
 }
+
 export function Confirm(label: string, body: string, work: () => void) {
   Alert.alert(label, body, [
     { text: "Cancel", style: "cancel" },
@@ -235,19 +214,23 @@ export function Photo({
   bucket = "activity-photos",
   avatar = false,
   gold = false,
+  name,
+  size = 80,
 }: {
   path: string | null;
   bucket?: string;
   avatar?: boolean;
   gold?: boolean;
+  name?: string;
+  size?: number;
 }) {
   const [signed, setSigned] = useState<{ key: string; url: string } | null>(
     null,
   );
   useEffect(() => {
+    if (!path) return;
     let live = true;
-    async function refresh() {
-      if (!path) return;
+    const refresh = async () => {
       try {
         const data = checked(
           await db.storage.from(bucket).createSignedUrl(path, 300),
@@ -257,7 +240,7 @@ export function Photo({
       } catch {
         if (live) setSigned(null);
       }
-    }
+    };
     void refresh();
     const timer = setInterval(() => void refresh(), 240000);
     return () => {
@@ -265,21 +248,26 @@ export function Photo({
       clearInterval(timer);
     };
   }, [path, bucket]);
-  return signed?.key === bucket + path ? (
+  const avatarStyle = {
+    width: size, height: size, borderRadius: size / 2,
+    borderWidth: gold ? 3 : 1, borderColor: gold ? "#d3a547" : colors.border,
+    backgroundColor: colors.surface,
+  };
+  if (!signed || signed.key !== bucket + path) {
+    if (!avatar || !name) return null;
+    return (
+      <View style={[avatarStyle, { alignItems: "center", justifyContent: "center" }]}>
+        <Text style={[ui.heading, { fontSize: size * 0.4 }]}>
+          {Array.from(name.trim())[0]?.toUpperCase() || "P"}
+        </Text>
+      </View>
+    );
+  }
+  return (
     <Image
       accessibilityLabel={avatar ? "Profile picture" : "Shared activity photo"}
       source={{ uri: signed.url }}
-      style={
-        avatar
-          ? {
-              width: 80,
-              height: 80,
-              borderRadius: 40,
-              borderWidth: gold ? 4 : 0,
-              borderColor: "#d3a547",
-            }
-          : { height: 210, width: "100%", borderRadius: 12 }
-      }
+      style={avatar ? avatarStyle : { height: 210, width: "100%", borderRadius: 12 }}
     />
-  ) : null;
+  );
 }

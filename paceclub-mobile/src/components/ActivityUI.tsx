@@ -15,125 +15,120 @@ import {
   type LocalActivity,
 } from "../activity/model";
 
+import { Backdrop, colors, display, rose, useTheme } from "./theme";
+
 export const ui = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#f3f1e9" },
-  content: { padding: 22, gap: 18, paddingBottom: 40 },
+  screen: { flex: 1, backgroundColor: colors.canvas },
+  content: {
+    paddingHorizontal: 18, paddingTop: 16, paddingBottom: 40, gap: 18,
+    width: "100%", maxWidth: 720, alignSelf: "center",
+  },
   eyebrow: {
-    color: "#52715e",
-    fontSize: 11,
-    letterSpacing: 2,
-    fontWeight: "700",
+    color: rose.accent, fontSize: 10, letterSpacing: 1.7, fontWeight: "700",
   },
   title: {
-    color: "#193b32",
-    fontSize: 34,
-    fontWeight: "700",
-    letterSpacing: -1,
+    color: colors.ink, fontFamily: display, fontSize: 36, letterSpacing: -1.35,
   },
-  heading: { color: "#193b32", fontSize: 21, fontWeight: "700" },
-  text: { color: "#586b63", fontSize: 14, lineHeight: 22 },
+  heading: { color: colors.ink, fontSize: 20, letterSpacing: -0.6, fontWeight: "700" },
+  label: { color: colors.ink, fontSize: 14, fontWeight: "600" },
+  text: { color: colors.muted, fontSize: 14, lineHeight: 22 },
+  caption: { color: colors.muted, fontSize: 12, lineHeight: 18 },
   card: {
-    backgroundColor: "#fff",
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: "#d5dfd6",
-    padding: 20,
-    gap: 14,
+    backgroundColor: colors.glass, borderRadius: 19, borderWidth: 1,
+    borderColor: colors.border, padding: 18, gap: 14,
   },
   row: {
-    flexDirection: "row",
-    gap: 12,
-    flexWrap: "wrap",
-    alignItems: "center",
+    flexDirection: "row", gap: 10, flexWrap: "wrap", alignItems: "center",
+  },
+  between: {
+    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
+    flexWrap: "wrap", gap: 8,
   },
   button: {
-    backgroundColor: "#245741",
-    padding: 16,
-    minHeight: 50,
-    borderRadius: 12,
-    alignItems: "center",
+    backgroundColor: rose.primary, paddingVertical: 12, paddingHorizontal: 15,
+    minHeight: 48, borderRadius: 13, borderWidth: 1, borderColor: "transparent",
+    alignItems: "center", justifyContent: "center", maxWidth: "100%",
   },
-  buttonText: { color: "#fff", fontSize: 15, fontWeight: "700" },
-  secondary: { backgroundColor: "#edf2e9" },
-  secondaryText: { color: "#245741" },
+  buttonText: { color: colors.dark, textAlign: "center", fontSize: 14, fontWeight: "700" },
+  secondary: { backgroundColor: colors.light, borderColor: colors.border },
+  secondaryText: { color: colors.ink },
   disabled: { opacity: 0.5 },
+  pressed: { opacity: 0.72 },
   link: {
-    color: "#245741",
-    fontWeight: "700",
-    textDecorationLine: "underline",
-    paddingVertical: 10,
+    color: rose.accent, fontWeight: "700", paddingVertical: 12, minHeight: 44,
   },
   note: {
-    backgroundColor: "#eeeadd",
-    color: "#58634e",
-    borderRadius: 12,
-    padding: 14,
-    lineHeight: 22,
+    backgroundColor: rose.tint, color: colors.ink, borderRadius: 13,
+    padding: 13, lineHeight: 21, borderWidth: 1, borderColor: colors.border,
+    overflow: "hidden",
   },
-  error: { backgroundColor: "#fff0e8", color: "#863b25" },
+  error: { backgroundColor: colors.dangerBg, color: colors.danger },
   badge: {
-    color: "#735027",
-    backgroundColor: "#f4e8d4",
-    alignSelf: "flex-start",
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 20,
-    fontSize: 12,
+    color: colors.warning, backgroundColor: "#ffbc4219", alignSelf: "flex-start",
+    paddingVertical: 5, paddingHorizontal: 10, borderRadius: 20, fontSize: 12,
+    fontWeight: "600", overflow: "hidden",
   },
-  metric: { flex: 1, minWidth: 95 },
-  number: {
-    color: "#193b32",
-    fontSize: 30,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
-  },
+  metric: { flexGrow: 1, flexBasis: 105, gap: 2 },
+  number: { color: colors.ink, fontFamily: display, fontSize: 30, fontVariant: ["tabular-nums"] },
   timer: {
-    color: "#193b32",
-    fontSize: 43,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
+    color: colors.ink, fontSize: 43, fontWeight: "600", fontVariant: ["tabular-nums"],
     letterSpacing: -1,
   },
 });
-export function Screen({ children }: { children: ReactNode }) {
+
+export function Screen({ children, full = false, header }: {
+  children: ReactNode;
+  full?: boolean;
+  header?: ReactNode;
+}) {
   return (
-    <SafeAreaView edges={["bottom", "left", "right"]} style={ui.screen}>
-      <ScrollView contentContainerStyle={ui.content}>{children}</ScrollView>
+    <SafeAreaView edges={full ? ["top", "bottom", "left", "right"] : ["bottom", "left", "right"]} style={ui.screen}>
+      <Backdrop />
+      {header}
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={ui.content}
+      >
+        {children}
+      </ScrollView>
     </SafeAreaView>
   );
 }
+
 export function Button({
-  children,
-  onPress,
-  disabled = false,
-  secondary = false,
-  style,
+  children, onPress, disabled = false, secondary = false, danger = false, style,
 }: {
   children: ReactNode;
   onPress: () => void;
   disabled?: boolean;
   secondary?: boolean;
+  danger?: boolean;
   style?: ViewStyle;
 }) {
+  const { primary } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[
+      style={({ pressed }) => [
         ui.button,
-        secondary && ui.secondary,
+        secondary ? ui.secondary : { backgroundColor: primary },
+        danger && { backgroundColor: colors.dangerBg, borderColor: colors.border },
         disabled && ui.disabled,
+        pressed && ui.pressed,
         style,
       ]}
     >
-      <Text style={[ui.buttonText, secondary && ui.secondaryText]}>
+      <Text style={[ui.buttonText, secondary && ui.secondaryText, danger && { color: colors.danger }]}>
         {children}
       </Text>
     </Pressable>
   );
 }
+
 export function AccountRequired() {
   return (
     <Screen>
@@ -158,7 +153,7 @@ export function Metrics({
     <View style={{ gap: 18 }}>
       <View>
         <Text style={ui.eyebrow}>ACTIVE TIME</Text>
-        <Text style={ui.timer}>{duration(seconds)}</Text>
+        <Text style={ui.timer} numberOfLines={1} adjustsFontSizeToFit>{duration(seconds)}</Text>
       </View>
       <View style={ui.row}>
         <View style={ui.metric}>

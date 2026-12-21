@@ -1,5 +1,7 @@
 import { Link } from "expo-router";
 import { Text, View } from "react-native";
+import { Icon } from "../components/Icon";
+import { useTheme } from "../components/theme";
 import { duration } from "../activity/model";
 import { useAuth } from "../providers/AuthProvider";
 import { useRecorder } from "../providers/RecorderProvider";
@@ -12,11 +14,14 @@ import {
 } from "../components/ActivityUI";
 
 export default function ActivitiesScreen() {
-  const { session } = useAuth();
+  const { accent } = useTheme();
+  const { session, ready } = useAuth();
   const r = useRecorder();
+  if (!ready) return <Screen><Text style={ui.text}>Loading your account…</Text></Screen>;
   if (!session) return <AccountRequired />;
   return (
     <Screen>
+      <Text style={[ui.eyebrow, { color: accent }]}>ON THIS PHONE</Text>
       <Text style={ui.title}>Every step counts.</Text>
       <Text style={ui.text}>
         Activities saved on this phone for your account. Queued uploads retry
@@ -39,7 +44,10 @@ export default function ActivitiesScreen() {
       )}
       {r.activities.map((a) => (
         <View key={a.id} style={ui.card}>
-          <Text style={ui.badge}>{activityLabel(a)}</Text>
+          <View style={ui.between}>
+            <Icon name={a.type} color={accent} size={24} />
+            <Text style={ui.badge}>{activityLabel(a)}</Text>
+          </View>
           <Text style={ui.heading}>
             {a.type[0].toUpperCase() + a.type.slice(1)} ·{" "}
             {(a.distanceM / 1000).toFixed(2)} km

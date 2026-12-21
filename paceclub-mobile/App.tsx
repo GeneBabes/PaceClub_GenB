@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
+import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Button, Screen, ui } from './src/components/ActivityUI';
+import { Brand, colors } from './src/components/theme';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
-import { Link } from 'expo-router';
+import { Link, usePathname } from 'expo-router';
 import { useAuth } from './src/providers/AuthProvider';
 import { useRecorder } from './src/providers/RecorderProvider';
 import { supabase } from './lib/supabase';
@@ -16,16 +16,11 @@ type Profile = { id: string; display_name: string; avatar_path: string | null; c
 const clans: Record<number, string> = { 1: 'Virtus', 2: 'Sapientia', 3: 'Constantia', 4: 'Libertas' };
 const imageExtensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
-function Button({ label, action, disabled, secondary = false }: { label: string; action: () => void; disabled: boolean; secondary?: boolean }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={action}
-    style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}>
-    <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text>
-  </Pressable>;
-}
-
 function AccountScreen() {
   const { session, ready } = useAuth();
   const recorder = useRecorder();
+  const pathname = usePathname();
+  const { width } = useWindowDimensions();
   const [profileRecord, setProfile] = useState<Profile | null>(null);
   const [avatarRecord, setAvatar] = useState<{ path: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -95,54 +90,81 @@ function AccountScreen() {
     finally { setBusy(false); }
   }
 
-  return <SafeAreaView style={styles.screen}>
-    <StatusBar style="dark" />
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.eyebrow}>PACECLUB / FIRST STEPS</Text>
-      <Text style={styles.title}>Your pace.{ '\n' }Your community.</Text>
-      <Text style={styles.intro}>Sign in, meet your profile, and make it yours.</Text>
-      <View style={styles.card}>
-        {!ready ? <Text>Loading your account…</Text> : !session ? <>
-          <Text style={styles.heading}>Welcome to PaceClub</Text>
-          <Button label="Continue with Google" disabled={busy} action={() => void login('google')} />
-          {process.env.EXPO_PUBLIC_ENABLE_FACEBOOK === 'true' && <Button label="Continue with Facebook" disabled={busy} secondary action={() => void login('facebook')} />}
-        </> : <>
-          {profile ? <>
-            {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : <View style={[styles.avatar, styles.placeholder]}><Text style={styles.initial}>{profile.display_name.slice(0, 1).toUpperCase()}</Text></View>}
-            <Text style={styles.heading}>Hello, {profile.display_name}</Text>
-            <Text style={styles.text}>{session.user.email}</Text>
-            <Text style={styles.badge}>{profile.clan_id ? clans[profile.clan_id] : 'Choose your clan on the PaceClub website'}</Text>
-            
-            {profile.is_active ? <Button label="Choose a profile picture" disabled={busy} action={() => void uploadAvatar()} /> : <Text style={styles.text}>Your account is inactive. Contact your project administrator.</Text>}
-          </> : <Text style={styles.text}>Loading your profile…</Text>}
-          {(!profile || profile.is_active) && <View><Link href="/record" style={styles.link}>Record an activity →</Link><Link href="/activities" style={styles.link}>Saved activities & uploads</Link></View>}
-          <Button label="Sign out" disabled={busy} secondary action={() => void logout()} />
-        </>}
-        {busy && <Text style={styles.text}>Please wait…</Text>}
-        {!!message && <Text accessibilityLiveRegion="polite" style={styles.message}>{message}</Text>}
+  return (
+    <Screen full={pathname === "/"}>
+      <View style={styles.header}><Brand /></View>
+      {!session && (
+        <View style={styles.hero}>
+          <Text style={ui.eyebrow}>A LITTLE MOVEMENT. A LITTLE MORE YOU.</Text>
+          <Text accessibilityRole="header" style={[ui.title, styles.title, { fontSize: Math.min(50, width * 0.112) }]}>
+            Your pace.{"\n"}Your community.
+          </Text>
+          <Text style={[ui.text, styles.intro]}>Sign in, find your clan, and make it yours.</Text>
+          <View style={styles.principles}>
+            {["Move at your pace", "Find your people", "Celebrate progress"].map(label => (
+              <Text key={label} style={styles.tag}>{label}</Text>
+            ))}
+          </View>
+        </View>
+      )}
+      <View style={[ui.card, styles.account]}>
+        {!ready ? <Text style={ui.text}>Loading your account…</Text> : !session ? (
+          <>
+            <Text style={ui.heading}>Welcome to PaceClub</Text>
+            <Text style={ui.text}>Use your account to get started.</Text>
+            <Button disabled={busy} onPress={() => void login('google')}>Continue with Google</Button>
+            {process.env.EXPO_PUBLIC_ENABLE_FACEBOOK === 'true' && (
+              <Button disabled={busy} secondary onPress={() => void login('facebook')}>Continue with Facebook</Button>
+            )}
+          </>
+        ) : (
+          <>
+            {profile ? (
+              <>
+                {avatar ? <Image source={{ uri: avatar }} style={styles.avatar} /> : (
+                  <View style={styles.avatar}><Text style={ui.number}>{profile.display_name.slice(0, 1).toUpperCase()}</Text></View>
+                )}
+                <Text style={ui.heading}>Hello, {profile.display_name}</Text>
+                <Text style={ui.text}>{session.user.email}</Text>
+                <Text style={styles.tag}>{profile.clan_id ? clans[profile.clan_id] : 'Choose your clan during setup'}</Text>
+                {profile.is_active ? (
+                  <Button disabled={busy} onPress={() => void uploadAvatar()}>Choose a profile picture</Button>
+                ) : <Text style={ui.text}>Your account is inactive. Contact your project administrator.</Text>}
+              </>
+            ) : <Text style={ui.text}>Loading your profile…</Text>}
+            {(!profile || profile.is_active) && (
+              <View>
+                <Link href="/record" style={ui.link}>Record an activity →</Link>
+                <Link href="/activities" style={ui.link}>Saved activities & uploads</Link>
+              </View>
+            )}
+            <Button disabled={busy} secondary onPress={() => void logout()}>Sign out</Button>
+          </>
+        )}
+        {busy && <Text style={ui.text}>Please wait…</Text>}
+        {!!message && <Text accessibilityLiveRegion="polite" style={ui.note}>{message}</Text>}
       </View>
-      <Text style={styles.footer}>Virtus · Sapientia · Constantia · Libertas</Text>
-    </ScrollView>
-  </SafeAreaView>;
+      <Text style={[ui.caption, styles.footer]}>Virtus · Sapientia · Constantia · Libertas</Text>
+    </Screen>
+  );
 }
 export default AccountScreen;
 
 const styles = StyleSheet.create({
-  link: { color: '#245741', fontWeight: '700', paddingVertical: 12, textDecorationLine: 'underline' },
-  screen: { flex: 1, backgroundColor: '#f3f1e9' }, content: { padding: 24, paddingTop: 36, flexGrow: 1 },
-  eyebrow: { color: '#193b32', fontSize: 11, letterSpacing: 2, fontWeight: '700' },
-  title: { color: '#193b32', fontSize: 44, fontWeight: '700', lineHeight: 48, marginTop: 24 },
-  intro: { color: '#586b63', fontSize: 16, lineHeight: 24, marginVertical: 20 },
-  card: { backgroundColor: '#fff', borderColor: '#d5dfd6', borderWidth: 1, borderRadius: 20, padding: 24 },
-  heading: { color: '#193b32', fontSize: 22, fontWeight: '700', marginBottom: 12 },
-  text: { color: '#586b63', fontSize: 14, lineHeight: 22, marginTop: 10 },
-  avatar: { width: 88, height: 88, borderRadius: 44, marginBottom: 20 },
-  placeholder: { backgroundColor: '#dce7d8', alignItems: 'center', justifyContent: 'center' },
-  initial: { fontSize: 34, color: '#245741' },
-  badge: { color: '#735027', backgroundColor: '#f4e8d4', borderRadius: 12, padding: 10, marginVertical: 16, fontSize: 13 },
-  button: { backgroundColor: '#245741', borderRadius: 10, paddingVertical: 15, paddingHorizontal: 10, marginTop: 14 },
-  buttonText: { color: '#fff', textAlign: 'center', fontWeight: '700', fontSize: 15 },
-  secondary: { backgroundColor: '#eff3ee' }, secondaryText: { color: '#244d3d' }, disabled: { opacity: 0.55 },
-  message: { color: '#193b32', backgroundColor: '#f5f2e9', borderRadius: 8, padding: 12, marginTop: 16, lineHeight: 21 },
-  footer: { textAlign: 'center', color: '#65756b', fontSize: 11, marginTop: 24 },
+  header: { paddingVertical: 12 },
+  hero: { gap: 16, paddingVertical: 10 },
+  title: { letterSpacing: -1.9 },
+  intro: { fontSize: 16, lineHeight: 24 },
+  principles: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 4 },
+  tag: {
+    color: colors.ink, backgroundColor: colors.light, borderColor: colors.border,
+    borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8,
+    fontSize: 11, overflow: 'hidden', alignSelf: 'flex-start',
+  },
+  account: { padding: 22 },
+  avatar: {
+    width: 88, height: 88, borderRadius: 44, backgroundColor: colors.surface,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  footer: { marginTop: 12, borderTopWidth: 1, borderColor: colors.border, paddingTop: 20 },
 });

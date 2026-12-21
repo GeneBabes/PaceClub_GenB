@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
+import { colors, useTheme } from "../components/theme";
 import { randomUUID } from "expo-crypto";
 import { useAccountData } from "./Context";
-import { checked, db, date, km, rpc, useAction, useData } from "./data";
+import { cancelled, checked, db, date, km, rpc, useAction, useData } from "./data";
 import {
   Button,
   Card,
@@ -37,7 +38,7 @@ export function Community() {
   );
   return (
     <Frame
-      title="Good company. Good miles."
+      title="Good company. Good progress."
       subtitle="Photos and activity summaries, with private GPS routes kept private."
     >
       <Button onPress={() => setPublish(!publish)}>
@@ -95,6 +96,13 @@ function Publish({ userId, reload }: { userId: string; reload: () => void }) {
       ) as RemoteActivity[],
       clubs: (await rpc<Club[]>("pc_club_directory")).filter((c) => c.my_role),
     }));
+  function choosePhoto(camera = false) {
+    void a.run(async () => {
+      const picked = await pickPhoto(camera);
+      if (!picked) return cancelled;
+      setPhoto(picked);
+    }, "Photo selected.");
+  }
   return (
     <Card>
       <H>Share your moment</H>
@@ -113,24 +121,14 @@ function Publish({ userId, reload }: { userId: string; reload: () => void }) {
         <Button
           secondary
           disabled={a.busy}
-          onPress={() =>
-            void a.run(
-              async () => setPhoto(await pickPhoto(true)),
-              "Photo selected.",
-            )
-          }
+          onPress={() => choosePhoto(true)}
         >
           Take photo
         </Button>
         <Button
           secondary
           disabled={a.busy}
-          onPress={() =>
-            void a.run(
-              async () => setPhoto(await pickPhoto()),
-              "Photo selected.",
-            )
-          }
+          onPress={() => choosePhoto()}
         >
           Choose photo
         </Button>
@@ -213,11 +211,13 @@ function PostCard({
     a = useAction();
   return (
     <Card>
-      <Photo path={p.avatar_path} bucket="avatars" avatar />
-      <H>{p.display_name}</H>
-      <P>
-        {date(p.created_at)} · {p.visibility} · {p.source}
-      </P>
+      <View style={ui.row}>
+        <Photo path={p.avatar_path} bucket="avatars" avatar size={46} name={p.display_name} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={ui.label}>{p.display_name}</Text>
+          <Text style={ui.caption}>{date(p.created_at)} · {p.visibility} · {p.source}</Text>
+        </View>
+      </View>
       <Photo path={p.photo_path} />
       <P>{p.caption}</P>
       <H>
@@ -665,6 +665,7 @@ function Messages({
     [page, setPage] = useState(0),
     a = useAction(),
     pending = useRef<{ body: string; uuid: string } | null>(null);
+  const { tint } = useTheme();
   const sage = useAccountData().data?.items.some(
     (i) => i.type === "chat_bubble",
   );
@@ -710,20 +711,20 @@ function Messages({
             gap: 8,
             borderRadius: 12,
             padding: 12,
-            backgroundColor:
-              m.sender_id === userId
-                ? sage
-                  ? "#cadcc6"
-                  : "#edf2e9"
-                : "#f7f5ef",
+            alignSelf: m.sender_id === userId ? "flex-end" : "flex-start",
+            maxWidth: "94%",
+            borderWidth: 1,
+            borderColor: colors.border,
+            backgroundColor: m.sender_id === userId
+              ? sage ? "#284338" : tint
+              : colors.light,
           }}
         >
-          <H>
-            {profiles.find((p) => p.id === m.sender_id)?.display_name ||
-              "Athlete"}
-          </H>
-          <P>{m.body}</P>
-          <P>{date(m.created_at)}</P>
+          <Text style={ui.label}>
+            {profiles.find((p) => p.id === m.sender_id)?.display_name || "Athlete"}
+          </Text>
+          <Text style={[ui.text, { color: colors.ink }]}>{m.body}</Text>
+          <Text style={ui.caption}>{date(m.created_at)}</Text>
           {m.sender_id !== userId && !m.removed_at && (
             <Report kind="message" id={m.id} />
           )}

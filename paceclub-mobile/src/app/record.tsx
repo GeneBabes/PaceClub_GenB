@@ -1,3 +1,5 @@
+import { Icon } from "../components/Icon";
+import { colors, useTheme } from "../components/theme";
 import { SafetyPrompt } from "../full/safety";
 import { Choices } from "../full/ui";
 import { useData, checked, db, rpc } from "../full/data";
@@ -20,6 +22,7 @@ import {
 export default function RecordScreen() {
   const { session, ready: authReady } = useAuth();
   const recorder = useRecorder();
+  const { primary, accent } = useTheme();
   const [club, setClub] = useState(""),
     [challenge, setChallenge] = useState("");
   const choices = useData("record-options", async () => ({
@@ -71,7 +74,7 @@ export default function RecordScreen() {
     );
   return (
     <Screen>
-      <Text style={ui.eyebrow}>ONE STEP AT A TIME</Text>
+      <Text style={[ui.eyebrow, { color: accent }]}>ONE STEP AT A TIME</Text>
       <Text style={ui.title}>
         {a ? `Your ${a.type}. Your pace.` : "Let’s get moving."}
       </Text>
@@ -106,12 +109,15 @@ export default function RecordScreen() {
                   setType(value);
                   setChallenge("");
                 }}
-                style={[
+                style={({ pressed }) => [
                   ui.button,
-                  { flex: 1, paddingHorizontal: 10 },
-                  type !== value && ui.secondary,
+                  { flexGrow: 1, flexBasis: 68, gap: 7, paddingHorizontal: 6 },
+                  type === value ? { backgroundColor: primary } : ui.secondary,
+                  disabled && ui.disabled,
+                  pressed && ui.pressed,
                 ]}
               >
+                <Icon name={value} color={type === value ? colors.dark : colors.ink} size={24} />
                 <Text
                   style={[ui.buttonText, type !== value && ui.secondaryText]}
                 >
@@ -174,7 +180,7 @@ export default function RecordScreen() {
         </View>
       ) : (
         <View style={ui.card}>
-          <Text style={ui.badge}>
+          <Text style={[ui.badge, a.phase === "recording" && { color: colors.success, backgroundColor: "#45dd8c1a" }]}>
             {a.phase === "recording" ? "● Recording" : "Paused"}
           </Text>
           <Metrics activity={a} seconds={activeMs(a, now) / 1000} />
@@ -208,7 +214,7 @@ export default function RecordScreen() {
           </Button>
           <Button
             disabled={disabled}
-            secondary
+            danger
             onPress={() =>
               Alert.alert(
                 "Discard this activity?",
@@ -238,9 +244,9 @@ export default function RecordScreen() {
       >
         <Text style={ui.link}>Open phone settings</Text>
       </Pressable>
-      <Text style={ui.note}>
-        Drag to pan or tap Fit to see the whole route.
-      </Text>
+      {a && !!recorder.points.length && (
+        <Text style={ui.note}>Drag to pan or tap Fit to see the whole route.</Text>
+      )}
     </Screen>
   );
 }

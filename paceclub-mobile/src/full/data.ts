@@ -96,23 +96,24 @@ export function useData<T>(
     reload,
   };
 }
+export const cancelled = Symbol("cancelled");
 export function useAction() {
   const lock = useRef(false);
   const [busy, setBusy] = useState(false),
-    [message, setMessage] = useState("");
+    [feedback, setFeedback] = useState({ message: "", error: "" });
   return {
     busy,
-    message,
+    ...feedback,
     run: async (work: () => Promise<unknown>, success = "Saved.") => {
       if (lock.current) return;
       lock.current = true;
       setBusy(true);
-      setMessage("");
+      setFeedback({ message: "", error: "" });
       try {
-        await work();
-        setMessage(success);
+        const result = await work();
+        if (result !== cancelled) setFeedback({ message: success, error: "" });
       } catch (e) {
-        setMessage(errorText(e));
+        setFeedback({ message: "", error: errorText(e) });
       } finally {
         lock.current = false;
         setBusy(false);

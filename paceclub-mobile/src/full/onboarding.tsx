@@ -1,5 +1,7 @@
-import { Text, View } from "react-native";
-import { router } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Link, router } from "expo-router";
+import { Screen } from "../components/ActivityUI";
+import { Brand, colors, useTheme } from "../components/theme";
 import { useAccountData } from "./Context";
 import { checked, db, useAction } from "./data";
 import {
@@ -13,8 +15,9 @@ import {
   STORAGE_KEY,
   type Action,
 } from "./onboarding-rules";
-import { Button, Card, Feedback, Frame, H, P, ui } from "./ui";
+import { Button, Card, Feedback, Frame, P, ui } from "./ui";
 export function Onboarding() {
+  const { primary, accent } = useTheme();
   const q = useAccountData(),
     a = useAction();
   if (!q.data)
@@ -57,33 +60,55 @@ export function Onboarding() {
           params: { section: "home" },
         });
     }, "Progress saved.");
+  const suggested = recommendations(p.responses).winners;
+  const stage = p.step === "tutorial" ? 2 : p.step === "result" ? 1 : 0;
+  const clan = CLANS.find(c => c.id === p.selectedClanId);
+  const [eyebrow, title] = p.step === "goal"
+    ? ["A LITTLE ABOUT YOU", "What brings you here?"]
+    : p.step === "quiz"
+      ? [`QUESTION ${p.questionIndex + 1} OF ${QUESTIONS.length}`, QUESTIONS[p.questionIndex].title]
+      : p.step === "result"
+        ? ["YOUR PREFERENCE MATCH", "Find your people."]
+        : [`WELCOME TO ${clan?.name.toUpperCase() ?? "PACECLUB"} · ${p.tutorialIndex + 1} OF ${TOUR.length}`, TOUR[p.tutorialIndex].title];
   return (
-    <Frame
-      title="Make it yours."
-      subtitle="A few preferences help you choose a clan. They do not measure ability or change scoring."
-    >
+    <Screen full key={p.step + p.questionIndex + "-" + p.tutorialIndex}>
+      <View style={ui.between}>
+        <Brand />
+        <Link href="/account" style={[ui.link, { color: accent }]}>Account</Link>
+      </View>
+      <View style={ui.row}>
+        {["Your preferences", "Your clan", "Quick tour"].map((label, i) => (
+          <View key={label} style={styles.step}>
+            <View style={[styles.track, i <= stage && { backgroundColor: primary }]} />
+            <Text style={[ui.caption, i <= stage && { color: accent }]}>
+              {i < stage ? "✓" : i + 1} {label}
+            </Text>
+          </View>
+        ))}
+      </View>
       <Feedback state={a} />
       <Card>
+        <Text style={[ui.eyebrow, { color: accent }]}>{eyebrow}</Text>
+        <Text style={ui.title} accessibilityRole="header">{title}</Text>
         {p.step === "goal" ? (
           <>
-            <H>What brings you here?</H>
-            {GOALS.map((g) => (
-              <Button
-                key={g.id}
-                secondary
-                disabled={a.busy}
-                onPress={() => send({ type: "goal", goal: g.id })}
-              >
-                {g.title}
-              </Button>
+            <P>Choose the goal that matters most to you right now.</P>
+            {GOALS.map(g => (
+              <Pressable key={g.id} accessibilityRole="button" disabled={a.busy}
+                style={({ pressed }) => [styles.option, g.id === p.goal && { borderColor: primary },
+                  a.busy && ui.disabled, pressed && ui.pressed]}
+                onPress={() => send({ type: "goal", goal: g.id })}>
+                <Text style={ui.label}>{g.title}</Text>
+                <Text style={ui.caption}>{g.detail}</Text>
+              </Pressable>
             ))}
           </>
         ) : p.step === "quiz" ? (
           <>
-            <Text style={ui.eyebrow}>
-              QUESTION {p.questionIndex + 1} OF {QUESTIONS.length}
-            </Text>
-            <H>{QUESTIONS[p.questionIndex].title}</H>
+            <View style={styles.track}>
+              <View style={[styles.track, { backgroundColor: primary, width: `${100 * (p.questionIndex + 1) / QUESTIONS.length}%` }]} />
+            </View>
+            <P>Choose what feels most like you. These preferences help you find a clan.</P>
             {QUESTIONS[p.questionIndex].options.map((o) => (
               <Button
                 key={o.clan}
@@ -110,19 +135,18 @@ export function Onboarding() {
           </>
         ) : p.step === "result" ? (
           <>
-            <H>Your clan, your choice.</H>
             <P>
               Suggested:{" "}
-              {recommendations(p.responses)
-                .winners.map((id) => CLANS.find((c) => c.id === id)?.name)
+              {suggested.map((id) => CLANS.find((c) => c.id === id)?.name)
                 .join(" or ")}
               . Choose any clan you feel comfortable with.
             </P>
             {CLANS.map((c) => (
-              <View key={c.id} style={{ gap: 8 }}>
+              <View key={c.id} style={styles.option}>
                 <P>{c.description}</P>
                 <Button
                   disabled={a.busy}
+                  secondary={!suggested.includes(c.id)}
                   onPress={() => send({ type: "confirm", clanId: c.id })}
                 >
                   Choose {c.name}
@@ -139,7 +163,6 @@ export function Onboarding() {
           </>
         ) : (
           <>
-            <H>{TOUR[p.tutorialIndex].title}</H>
             <P>{TOUR[p.tutorialIndex].text}</P>
             <P note>
               {p.tutorialIndex === 2
@@ -167,7 +190,17 @@ export function Onboarding() {
             </Button>
           </>
         )}
+        <Text style={ui.caption}>{a.busy ? "Saving your progress…" : "Your progress saves each time you continue."}</Text>
       </Card>
-    </Frame>
+    </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  step: { flex: 1, gap: 6, alignSelf: "flex-start" },
+  track: { backgroundColor: colors.border, height: 5, borderRadius: 5 },
+  option: {
+    padding: 14, gap: 6, borderWidth: 1, borderColor: colors.fieldBorder,
+    borderRadius: 14, backgroundColor: colors.field,
+  },
+});

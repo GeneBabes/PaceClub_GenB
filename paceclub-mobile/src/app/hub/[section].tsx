@@ -5,12 +5,12 @@ import { useAccountData } from "../../full/Context";
 import { isComplete } from "../../full/onboarding-rules";
 import { Button, Feedback, Frame, P } from "../../full/ui";
 import {
-  Home,
   Analytics,
   Rewards,
   Notifications,
   History,
 } from "../../full/overview";
+import { Home } from "../../full/dashboard";
 import { Play, Clubs } from "../../full/play";
 import { Community, Chat } from "../../full/social";
 import { Profile } from "../../full/profile";
@@ -57,7 +57,8 @@ export default function Hub() {
             <P>
               Check the database migrations and your connection, then retry.
             </P>
-            <Button onPress={account.reload}>Retry</Button><Button secondary onPress={()=>router.push('/account')}>Account & sign out</Button>
+            <Button onPress={account.reload}>Retry</Button>
+            <Button secondary onPress={() => router.push("/account")}>Account & sign out</Button>
           </>
         )}
       </Frame>
@@ -65,7 +66,8 @@ export default function Hub() {
   if (!account.data.profile.is_active)
     return (
       <Frame title="Account inactive.">
-        <P>Contact your project administrator.</P><Button secondary onPress={()=>router.push('/account')}>Account & sign out</Button>
+        <P>Contact your project administrator.</P>
+        <Button secondary onPress={() => router.push("/account")}>Account & sign out</Button>
       </Frame>
     );
   if (!isComplete(account.data.onboarding, account.data.profile.clan_id))
