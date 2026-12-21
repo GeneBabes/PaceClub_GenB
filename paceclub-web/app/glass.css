@@ -405,3 +405,12 @@ button.secondary, .pc-main button.secondary, .secondary-link {
   .week-ring circle { animation: segment-in 200ms ease-out backwards; }
   .community-nav a { transition: background-color 160ms ease, color 160ms ease; }
 }
+
+.profile-initial > img, .topbar-avatar > img {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: cover;
+  border-radius: inherit;
+}

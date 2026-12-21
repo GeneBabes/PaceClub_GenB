@@ -13,8 +13,8 @@ export default async function MemberLayout({ children }: { children: React.React
     account.user.email?.toLowerCase() === ownerEmail;
 
   return (
-    <AppShell
-      user={{ id: account.user.id, name: account.profile.display_name, clan: account.profile.clan_id }}
+    <AppShell key={account.user.id}
+      user={{ id: account.user.id, name: account.profile.display_name, avatarPath: account.profile.avatar_path, clan: account.profile.clan_id }}
       role={typeof role === "string" ? role : "athlete"}
     >
       {canPreview ? (
