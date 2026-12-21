@@ -1,4 +1,5 @@
 "use client";
+import { useId } from "react";
 export type Datum = { label: string; value: number };
 export function Chart({
   title,
@@ -11,6 +12,7 @@ export function Chart({
   points: Datum[];
   line?: boolean;
 }) {
+  const gradient = useId();
   const w = 560,
     h = 210,
     pad = 35,
@@ -18,6 +20,9 @@ export function Chart({
   const x = (i: number) =>
       pad + ((i + 0.5) * (w - 2 * pad)) / Math.max(1, points.length),
     y = (v: number) => h - pad - (v / max) * (h - 2 * pad);
+  const trace = line
+    ? points.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.value)}`).join(" ")
+    : "";
   return (
     <section className="card chart-card">
       <div className="section-heading">
@@ -36,37 +41,37 @@ export function Chart({
             <path
               d={`M${pad} ${pad} V${h - pad} H${w - pad}`}
               fill="none"
-              stroke="#cddbd2"
+              stroke="var(--pc-border)"
             />
             {[0, 0.5, 1].map((f) => (
               <g key={f}>
                 <path
                   d={`M${pad} ${y(max * f)} H${w - pad}`}
-                  stroke="#e4ece6"
+                  stroke="var(--pc-border)"
                   strokeDasharray="4 4"
                 />
-                <text x="2" y={y(max * f) + 4} fontSize="10" fill="#5b6c62">
+                <text x="2" y={y(max * f) + 4} fontSize="10" fill="var(--pc-muted)">
                   {(max * f).toFixed(1)}
                 </text>
               </g>
             ))}
             {line && (
-              <path
-                d={points
-                  .map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.value)}`)
-                  .join(" ")}
-                fill="none"
-                stroke="#245741"
-                strokeWidth="3"
-              />
+              <>
+                <defs>
+                  <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+                    <stop stopColor="var(--pc-lime)" stopOpacity=".38" />
+                    <stop offset="1" stopColor="var(--pc-lime)" stopOpacity=".01" />
+                  </linearGradient>
+                </defs>
+                <path d={`${trace} L${x(points.length - 1)} ${y(0)} H${x(0)} Z`} fill={`url(#${gradient})`} />
+                <path d={trace} fill="none" stroke="var(--pc-lime)" strokeWidth="2.5" strokeLinejoin="round" />
+              </>
             )}
             {points.map((p, i) => (
               <g key={i}>
                 {line ? (
-                  <circle cx={x(i)} cy={y(p.value)} r="4" fill="#245741">
-                    <title>
-                      {p.label}: {p.value.toFixed(2)} {unit}
-                    </title>
+                  <circle cx={x(i)} cy={y(p.value)} r="4" fill="var(--pc-lime)">
+                    <title>{`${p.label}: ${p.value.toFixed(2)} ${unit}`}</title>
                   </circle>
                 ) : (
                   <rect
@@ -75,11 +80,9 @@ export function Chart({
                     width={Math.min(56, (w - 2 * pad) / points.length / 1.5)}
                     height={h - pad - y(p.value)}
                     rx="5"
-                    fill="#779d67"
+                    fill="var(--pc-lime)"
                   >
-                    <title>
-                      {p.label}: {p.value.toFixed(2)} {unit}
-                    </title>
+                    <title>{`${p.label}: ${p.value.toFixed(2)} ${unit}`}</title>
                   </rect>
                 )}
                 <text
@@ -87,9 +90,9 @@ export function Chart({
                   y={h - 12}
                   textAnchor="middle"
                   fontSize="9"
-                  fill="#5b6c62"
+                  fill="var(--pc-muted)"
                 >
-                  {p.label.slice(5)}
+                  {points.length <= 8 || i % Math.ceil(points.length / 6) === 0 ? p.label.slice(5) : ""}
                 </text>
               </g>
             ))}

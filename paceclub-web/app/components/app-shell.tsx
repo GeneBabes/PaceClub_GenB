@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, ArrowUpRight, BarChart3, Bell, ChevronRight, FlaskConical, Gift, Home, MapPin, Menu, MessageCircle, PanelLeftClose, PanelLeftOpen, ShieldCheck, Trophy, Upload, Users, UsersRound, X, type LucideIcon } from "lucide-react";
+import { Activity, ArrowUpRight, BarChart3, Bell, ChevronRight, Home, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, Users, X, type LucideIcon } from "lucide-react";
 import { Brand } from "./brand";
 import { checked, db, rpc, useData } from "./data";
 
@@ -13,21 +13,12 @@ const groups: { label: string; items: NavItem[] }[] = [
     { href: "/activities", label: "Activities", icon: Activity },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
   ] },
-  { label: "Explore", items: [
-    { href: "/play", label: "Play", icon: Trophy },
-    { href: "/clubs", label: "Clubs", icon: UsersRound },
-    { href: "/territory", label: "Territory", icon: MapPin },
-  ] },
   { label: "Connect", items: [
     { href: "/community", label: "Community", icon: Users },
-    { href: "/chat", label: "Messages", icon: MessageCircle },
   ] },
 ];
 const extras: NavItem[] = [
-  { href: "/rewards", label: "Rewards", icon: Gift },
-  { href: "/notifications", label: "Updates", icon: Bell },
-  { href: "/import", label: "Import GPX", icon: Upload },
-  { href: "/practice", label: "Practice lab", icon: FlaskConical },
+  { href: "/notifications", label: "Notification", icon: Bell },
 ];
 export type ShellUser = { id: string; name: string; clan: number | null };
 
@@ -41,12 +32,29 @@ export function AppShell({ children, user, role = "athlete", preview = false }: 
   const drawer = useRef<HTMLDialogElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const railButton = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const previousLink = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const active = sidebar.current?.querySelector<HTMLElement>('.pc-nav-link[aria-current]') ?? null;
+    const from = previousLink.current;
+    previousLink.current = active;
+    if (!active || !from || active === from || !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) return;
+    const delta = from.getBoundingClientRect().top - active.getBoundingClientRect().top;
+    if (!delta) return;
+    const animation = active.querySelector(".nav-highlight")?.animate?.(
+      [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
+      { duration: 290, easing: "cubic-bezier(.22, 1, .36, 1)" },
+    );
+    return () => animation?.cancel();
+  }, [pathname]);
   const cosmetics = useData("app-cosmetics-" + user.id, async () => checked(
     await db().from("user_inventory").select("item_id").eq("user_id", user.id).eq("equipped", true),
   ) as { item_id: string }[], ["user_inventory"], !preview);
   const version = useData("app-version", () => rpc<string>("pc_app_version"), [], !preview);
   useEffect(() => {
-    try { setPinned(localStorage.getItem("paceclub.sidebar.pinned") === "true"); } catch { /* Storage is optional. */ }
+    let saved: string | null = null;
+    try { saved = localStorage.getItem("paceclub.sidebar.pinned"); } catch { /* Storage is optional. */ }
+    setPinned(saved === null ? !!window.matchMedia?.("(min-width: 1200px)").matches : saved === "true");
   }, []);
   useEffect(() => {
     const items = cosmetics.data || [];
@@ -61,7 +69,13 @@ export function AppShell({ children, user, role = "athlete", preview = false }: 
     setPinned(value); setPeek(false);
     try { localStorage.setItem("paceclub.sidebar.pinned", String(value)); } catch { /* Storage is optional. */ }
   }
-  const allItems = [...groups.flatMap(g => g.items), ...extras, { href: "/profile", label: "Profile" }, { href: "/moderation", label: "Moderation" }];
+  const allItems = [
+    { href: "/play", label: "Play" },
+    { href: "/territory", label: "Territory" },
+    { href: "/rewards", label: "Rewards" },
+    { href: "/import", label: "Import GPX" },
+    { href: "/practice", label: "Practice lab" },
+    ...groups.flatMap(g => g.items), ...extras, { href: "/profile", label: "Profile" }, { href: "/moderation", label: "Moderation" }];
   const title = allItems.find(i => pathname === i.href || pathname.startsWith(i.href + "/"))?.label || "Overview";
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map(n => n[0]).join("").toUpperCase() || "PC";
   function navLink(item: NavItem, close = false) {
@@ -69,6 +83,7 @@ export function AppShell({ children, user, role = "athlete", preview = false }: 
     return <Link key={item.href} href={item.href} className="pc-nav-link" aria-label={item.label}
       aria-current={pathname === item.href || pathname.startsWith(item.href + "/") ? "page" : undefined}
       onClick={() => { if (close) drawer.current?.close(); }}>
+      {!close && <span className="nav-highlight" aria-hidden="true" />}
       <Icon size={21} strokeWidth={1.8} aria-hidden="true" /><span className="nav-label">{item.label}</span>
     </Link>;
   }
@@ -98,7 +113,7 @@ export function AppShell({ children, user, role = "athlete", preview = false }: 
   }
   return <div className="pc-shell" data-pinned={pinned}>
     <a className="skip-link" href="#main-content">Skip to content</a>
-    <aside id="desktop-sidebar" className="pc-sidebar" data-expanded={pinned || peek}
+    <aside ref={sidebar} id="desktop-sidebar" className="pc-sidebar" data-expanded={pinned || peek}
       onPointerEnter={e => { if (e.pointerType === "mouse") setPeek(true); }} onPointerLeave={e => { if (!e.currentTarget.contains(document.activeElement)) setPeek(false); }}
       onFocusCapture={() => setPeek(true)} onBlurCapture={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPeek(false); }}
       onKeyDown={e => { if (e.key === "Escape") { setPeek(false); railButton.current?.focus(); } }}>
@@ -118,7 +133,7 @@ export function AppShell({ children, user, role = "athlete", preview = false }: 
         </div>
         <div className="topbar-actions">
           {preview && <span className="preview-badge">Preview · example data</span>}
-          <Link className="icon-button" href="/notifications" aria-label="Your updates"><Bell size={20} /></Link>
+          <Link className="icon-button" href="/notifications" aria-label="Notification"><Bell size={20} /></Link>
           <Link className="topbar-avatar" href="/profile" aria-label="Your profile">{initials}</Link>
         </div>
       </header>
