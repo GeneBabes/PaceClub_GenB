@@ -361,3 +361,47 @@ test('member layout enables sample mode only for the configured verified email',
     else process.env.PACECLUB_SAMPLE_OWNER_EMAIL = previous;
   }
 });
+
+test('profile upload updates the shared photo in the sidebar, drawer and top bar', async () => {
+  const shared = load('app/components/profile-photo.tsx');
+  const paths = [];
+  const client = {
+    storage: { from: () => ({
+      createSignedUrl: async path => {
+        paths.push(path);
+        return { data: { signedUrl: '/photo/' + path } };
+      },
+      upload: async () => ({}),
+    }) },
+    from: () => ({
+      update() { return this; }, eq() { return this; }, select() { return this; },
+      single: async () => ({}),
+    }),
+  };
+  const Shell = load('app/components/app-shell.tsx', {
+    './profile-photo': shared, './data': { ...shellData, db: () => client },
+  }).AppShell;
+  const Panel = load('app/account-panel.tsx', {
+    './components/profile-photo': shared,
+    'next/navigation': { useRouter: () => ({ refresh() {} }) },
+    '@/lib/supabase/browser': { browserClient: () => client },
+    sonner: { toast: { loading() {}, success() {}, error() {} } },
+  }).default;
+  const user = { id: 'alex', name: 'Alex Runner', avatarPath: 'alex/old.png', clan: 1 };
+  await act(async () => root.render(React.createElement(Shell, { user, preview: true },
+    React.createElement(Panel, { signedIn: true, profilePage: true, initialError: '',
+      profile: { id: user.id, display_name: user.name, avatar_path: user.avatarPath, is_active: true, clan_id: 1 },
+    }))));
+  const photos = () => [...host.querySelectorAll('.profile-initial img, .topbar-avatar img, .profile-photo img')];
+  assert.equal(photos().length, 4);
+  assert.deepEqual(paths, [user.avatarPath]);
+  const picker = host.querySelector('input[type=file]');
+  Object.defineProperty(picker, 'files', { value: [new window.File(['data'], 'ride.png', { type: 'image/png' })] });
+  await act(async () => picker.dispatchEvent(new window.Event('change', { bubbles: true })));
+  assert.equal(paths.length, 2);
+  assert.notEqual(paths[1], user.avatarPath);
+  assert.deepEqual(photos().map(img => img.getAttribute('src')), Array(4).fill('/photo/' + paths[1]));
+  await act(async () => photos()[0].dispatchEvent(new window.Event('error')));
+  assert.equal(photos().length, 0);
+  assert.equal(host.querySelector('.topbar-avatar').textContent, 'AR');
+});

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, ArrowUpRight, BarChart3, Bell, ChevronRight, Home, Menu, PanelLeftClose, PanelLeftOpen, ShieldCheck, Users, X, type LucideIcon } from "lucide-react";
+import { ProfilePhotoContext, useProfilePhoto } from "./profile-photo";
 import { Brand } from "./brand";
 import { checked, db, rpc, useData } from "./data";
 
@@ -20,12 +21,13 @@ const groups: { label: string; items: NavItem[] }[] = [
 const extras: NavItem[] = [
   { href: "/notifications", label: "Notification", icon: Bell },
 ];
-export type ShellUser = { id: string; name: string; clan: number | null };
+export type ShellUser = { id: string; name: string; avatarPath?: string | null; clan: number | null };
 
 export function AppShell({ children, user, role = "athlete", preview = false }: {
   children: ReactNode; user: ShellUser; role?: string; preview?: boolean;
 }) {
   const pathname = usePathname();
+  const photo = useProfilePhoto(user.avatarPath ?? null, db);
   const [pinned, setPinned] = useState(false);
   const [peek, setPeek] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -78,6 +80,7 @@ export function AppShell({ children, user, role = "athlete", preview = false }: 
     ...groups.flatMap(g => g.items), ...extras, { href: "/profile", label: "Profile" }, { href: "/moderation", label: "Moderation" }];
   const title = allItems.find(i => pathname === i.href || pathname.startsWith(i.href + "/"))?.label || "Overview";
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map(n => n[0]).join("").toUpperCase() || "PC";
+  const avatar = photo.url ? <img src={photo.url} alt="" onError={photo.onError} /> : initials;
   function navLink(item: NavItem, close = false) {
     const Icon = item.icon;
     return <Link key={item.href} href={item.href} className="pc-nav-link" aria-label={item.label}
@@ -102,7 +105,7 @@ export function AppShell({ children, user, role = "athlete", preview = false }: 
         </div>
       </nav>
       <Link href="/profile" className="sidebar-profile" onClick={() => { if (mobile) drawer.current?.close(); }} aria-label={user.name + ", profile"}>
-        <span className="profile-initial">{initials}</span>
+        <span className="profile-initial">{avatar}</span>
         <span className="nav-label profile-copy"><strong>{user.name}</strong><small>{["Your profile", "Virtus", "Sapientia", "Constantia", "Libertas"][user.clan || 0] || "Your profile"}</small></span>
         <ChevronRight size={17} className="nav-label" aria-hidden="true" />
       </Link>
@@ -134,12 +137,12 @@ export function AppShell({ children, user, role = "athlete", preview = false }: 
         <div className="topbar-actions">
           {preview && <span className="preview-badge">Preview · example data</span>}
           <Link className="icon-button" href="/notifications" aria-label="Notification"><Bell size={20} /></Link>
-          <Link className="topbar-avatar" href="/profile" aria-label="Your profile">{initials}</Link>
+          <Link className="topbar-avatar" href="/profile" aria-label="Your profile">{avatar}</Link>
         </div>
       </header>
       <main className="pc-main" id="main-content" tabIndex={-1}>
         {version.error && <div className="feedback-error" role="alert"><div><strong>Some features couldn’t connect.</strong><p>Please try again. If this continues, contact your project administrator.</p></div><button className="secondary" onClick={version.reload}>Retry</button></div>}
-        {children}
+        <ProfilePhotoContext.Provider value={photo}>{children}</ProfilePhotoContext.Provider>
         <footer className="pc-footer"><span>Your pace. Your community.</span><span>Made for every little step <ArrowUpRight size={13} aria-hidden="true" /></span></footer>
       </main>
     </div>
