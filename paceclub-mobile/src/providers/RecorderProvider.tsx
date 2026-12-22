@@ -13,10 +13,8 @@ import { randomUUID } from "expo-crypto";
 import { useKeepAwake } from "expo-keep-awake";
 import { supabase } from "../../lib/supabase";
 import {
-  addFix,
   createActivity,
   finishActivity,
-  MAX_SESSION_MS,
   pauseActivity,
   recoverActivity,
   recoverCheckIns,
@@ -28,6 +26,10 @@ import {
   type RecordingOptions,
   type SafetyEvent,
 } from "../activity/model";
+import {
+  limitReached, observeTracking, reconcileTracking, runRecorder,
+  startTracking, stopTracking, trackingMode,
+} from "../activity/location-task";
 import { useMotion } from "../activity/motion";
 import { localStore } from "../activity/store";
 import { uploadActivity } from "../activity/sync";
@@ -61,13 +63,10 @@ type Recorder = {
 };
 const RecorderContext = createContext<Recorder | null>(null);
 export function RecorderProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, ready: authReady } = useAuth();
   const userId = session?.user.id ?? null;
   const owner = useRef<string | null>(null);
   const current = useRef<LocalActivity | null>(null);
-  const watcher = useRef<Location.LocationSubscription | null>(null);
-  const generation = useRef(0);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const actionLock = useRef(false),
     syncLock = useRef(false);
   const foreground = useRef(AppState.currentState === "active");
@@ -85,16 +84,6 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
     [message, setMessage] = useState(""),
     [signal, setSignal] = useState("GPS starts when you tap Start");
   const [reloadIndex, setReloadIndex] = useState(0);
-  const run = useCallback(<T,>(work: () => Promise<T>): Promise<T> => {
-    const result = queue.current.then(work);
-    queue.current = result.catch(() => {});
-    return result;
-  }, []);
-  const stop = useCallback(() => {
-    generation.current++;
-    watcher.current?.remove();
-    watcher.current = null;
-  }, []);
   const publish = useCallback((a: LocalActivity) => {
     current.current = a.phase === "finished" ? null : a;
     if (owner.current !== a.userId) return;
@@ -105,181 +94,140 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
       ),
     );
   }, []);
-  const storageFailure = useCallback(
-    (error: unknown) => {
-      stop();
-      if (current.current) {
-        current.current = recoverActivity(current.current);
-        setActivity(current.current);
-      }
-      setFatal(true);
-      setMessage(
-        `Recording stopped because the phone could not save data. ${errorText(error)} Reload your saved activity before continuing.`,
-      );
+  const storageFailure = useCallback((error: unknown) => {
+    if (current.current) {
+      current.current = recoverActivity(current.current);
+      setActivity(current.current);
+    }
+    setFatal(true);
+    setMessage(`Recording stopped. ${errorText(error)} Reload your saved activity before continuing.`);
+    void runRecorder(stopTracking).catch(e => setMessage(errorText(e)));
+  }, []);
+
+  useEffect(() => observeTracking({
+    update({ activity: next, points: batch, signal }) {
+      if (next.userId !== owner.current || next.id !== current.current?.id) return;
+      current.current = next;
+      // Avoid rendering the live map under the lock screen. Reload from
+      // SQLite on return, including samples saved by a headless runtime.
+      if (!foreground.current) return;
+      publish(next);
+      if (signal) setSignal(signal);
+      if (batch?.length) setPoints(previous => [...previous, ...batch]);
     },
-    [stop],
-  );
+    failure: storageFailure,
+  }), [publish, storageFailure]);
+
   const pause = useCallback(
     async (reason = "Paused by you.") => {
       const at = Date.now();
-      stop();
-      await run(async () => {
+      await runRecorder(async () => {
         const a = current.current;
         if (!a || a.phase !== "recording") return;
-        const next = pauseActivity(
-          {
-            ...a,
+        const next = await localStore.change(a, saved => ({
+          activity: pauseActivity({
+            ...saved,
             ...(motion.current ? { motion: { ...motion.current } } : {}),
-          },
-          at,
-          reason,
-        );
-        await localStore.save(next);
-        publish(next);
+          }, at, reason),
+        }));
+        if (next) publish(next.activity);
+        await stopTracking();
       }).catch(storageFailure);
     },
-    [publish, run, stop, storageFailure, motion],
+    [publish, storageFailure, motion],
   );
   const refreshList = useCallback(async (id: string) => {
     const list = await localStore.list(id);
     if (owner.current === id) setActivities(list);
   }, []);
+
   useEffect(() => {
+    if (!authReady) return;
     owner.current = userId;
-    stop();
-    void run(async () => {
+    void runRecorder(async () => {
+      if (owner.current !== userId) return;
       setReady(false);
       setActivities([]);
       setActivity(null);
       setPoints([]);
       setMessage("");
       setFatal(false);
-      if (current.current)
-        await localStore.save(recoverActivity(current.current));
       current.current = null;
+      await reconcileTracking(userId);
       if (!userId) {
         setReady(true);
         return;
       }
-      const stored = await localStore.list(userId);
-      const list = stored.map(recoverCheckIns);
-      for (let i = 0; i < list.length; i++) {
-        if (list[i] !== stored[i]) await localStore.save(list[i]);
+      const restored = await localStore.list(userId);
+      for (const [index, a] of restored.entries()) {
+        // Old foreground-only recordings cannot survive process termination.
+        const interrupted = a.phase === "recording" && a.tracking !== "background";
+        if (!interrupted && !a.safetyEvents?.some(e => e.status === "prompted")) continue;
+        const changed = await localStore.change(a, saved => ({
+          activity: interrupted ? recoverActivity(saved) : recoverCheckIns(saved),
+        }));
+        if (changed) restored[index] = changed.activity;
       }
-      const live = list.find((a) => a.phase !== "finished");
+      const live = restored.find(a => a.phase !== "finished");
+      const route = live ? await localStore.points(userId, live.id) : [];
       if (owner.current !== userId) return;
+      setActivities(restored);
       if (live) {
-        const recovered = recoverActivity(live);
-        await localStore.save(recovered);
-        const savedPoints = await localStore.points(userId, live.id);
-        if (owner.current !== userId) return;
-        publish(recovered);
-        setPoints(savedPoints);
+        publish(live);
+        setPoints(route);
+        if (live.lastPoint) setSignal("GPS ready");
       }
-      await refreshList(userId);
       setReady(true);
     }).catch(storageFailure);
-    return stop;
-  }, [userId, reloadIndex, stop, run, publish, refreshList, storageFailure]);
+  }, [authReady, userId, reloadIndex, publish, storageFailure]);
+
   useEffect(() => {
-    const listener = AppState.addEventListener("change", (state) => {
+    const listener = AppState.addEventListener("change", state => {
       foreground.current = state === "active";
-      if (state !== "active")
-        void pause("PaceClub left the foreground. Tap Resume to continue.");
+      const a = current.current;
+      if (!a) return;
+      if (!foreground.current) {
+        if (a.tracking !== "background" && a.phase === "recording") {
+          void pause("Screen-only recording paused. Open PaceClub and tap Resume.");
+        }
+        return;
+      }
+      void runRecorder(async () => {
+        if (a.id !== current.current?.id || a.userId !== owner.current) return;
+        if (a.tracking === "background") await reconcileTracking(a.userId);
+        const saved = (await localStore.list(a.userId)).find(item => item.id === a.id);
+        if (!saved || saved.phase === "finished") return;
+        const route = await localStore.points(a.userId, a.id);
+        if (owner.current !== a.userId) return;
+        publish(saved);
+        setPoints(route);
+        if (saved.lastPoint) setSignal("GPS ready");
+      }).catch(storageFailure);
     });
     return () => listener.remove();
-  }, [pause]);
+  }, [pause, publish, storageFailure]);
+
   useEffect(() => {
     const timer = setInterval(() => {
-      if (!foreground.current) return;
-      void run(async () => {
+      if (!foreground.current || current.current?.phase !== "recording") return;
+      void runRecorder(async () => {
         const a = current.current;
         if (!a || a.phase !== "recording" || a.userId !== owner.current) return;
         const now = Date.now();
-        if (now < a.updatedAt || now - a.startedAt >= MAX_SESSION_MS) {
-          stop();
-          const next = pauseActivity(
-            a,
-            a.updatedAt,
-            "Recording limit or clock change detected. Finish this activity.",
-          );
-          await localStore.save(next);
-          publish(next);
-          return;
-        }
-        const next = {
-          ...a,
-          updatedAt: now,
-          ...(motion.current ? { motion: { ...motion.current } } : {}),
-        };
-        await localStore.save(next);
-        publish(next);
+        const next = await localStore.change(a, saved => ({
+          activity: saved.phase !== "recording" ? saved : limitReached(saved, now)
+            ? pauseActivity(saved, saved.updatedAt, "Recording limit or clock change detected. Finish this activity.")
+            : {
+                ...saved, updatedAt: now,
+                ...(motion.current ? { motion: { ...motion.current } } : {}),
+              },
+        }));
+        if (next) publish(next.activity);
+        if (next?.activity.phase !== "recording") await stopTracking();
       }).catch(storageFailure);
     }, 5000);
     return () => clearInterval(timer);
-  }, [run, publish, stop, storageFailure, motion]);
-  const watch = useCallback(
-    async (id: string) => {
-      const token = ++generation.current;
-      setSignal("Waiting for an accurate GPS fix");
-      const sub = await Location.watchPositionAsync(
-        {
-          accuracy: Location.Accuracy.BestForNavigation,
-          timeInterval: 2000,
-          distanceInterval: 3,
-        },
-        (location) => {
-          if (
-            generation.current !== token ||
-            owner.current !== id ||
-            !foreground.current
-          )
-            return;
-          const receivedAt = Date.now();
-          void run(async () => {
-            if (
-              generation.current !== token ||
-              owner.current !== id ||
-              !foreground.current
-            )
-              return;
-            const a = current.current;
-            if (!a || a.phase !== "recording") return;
-            const result = addFix(
-              a,
-              {
-                timestamp: location.timestamp,
-                latitude: location.coords.latitude,
-                longitude: location.coords.longitude,
-                accuracy: location.coords.accuracy,
-                mocked: location.mocked,
-              },
-              receivedAt,
-            );
-            setSignal(result.signal);
-            if (result.activity !== a) {
-              await localStore.save(result.activity, result.point);
-              publish(result.activity);
-            }
-            if (result.point) setPoints((prev) => [...prev, result.point!]);
-          }).catch(storageFailure);
-        },
-        (reason) => {
-          if (generation.current !== token) return;
-          setMessage(`GPS stopped: ${reason}`);
-          void pause("GPS stopped. Check Location settings, then tap Resume.");
-        },
-      );
-      if (
-        token !== generation.current ||
-        owner.current !== id ||
-        !foreground.current
-      )
-        sub.remove();
-      else watcher.current = sub;
-    },
-    [run, publish, pause, storageFailure],
-  );
+  }, [publish, storageFailure, motion]);
   const withAction = useCallback(
     async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
       if (actionLock.current) return;
@@ -312,72 +260,74 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
           throw new Error(
             "Location permission is needed to record a route. Enable it in your phone settings.",
           );
-        if (!foreground.current || owner.current !== id)
-          throw new Error("Return to PaceClub and try again.");
-        await run(async () => {
+        const mode = await trackingMode();
+        await runRecorder(async () => {
           if (!foreground.current || owner.current !== id)
             throw new Error("Return to PaceClub and try again.");
           const a = current.current;
           if (type && a)
             throw new Error("Finish or discard your current activity first.");
           if (!type && !a) throw new Error("There is no activity to resume.");
-          const next = type
-            ? {
-                ...createActivity(randomUUID(), id, type, Date.now()),
-                ...options,
-              }
-            : resumeActivity(a!, Date.now());
+          const next: LocalActivity = {
+            ...(type
+              ? { ...createActivity(randomUUID(), id, type, Date.now()), ...options }
+              : resumeActivity(a!, Date.now())),
+            tracking: mode,
+          };
           try {
             await localStore.save(next);
-          } catch (e) {
-            storageFailure(e);
-            throw e;
+          } catch (error) {
+            storageFailure(error);
+            return;
           }
-          publish(next);
-          if (type) setPoints([]);
+          try {
+            if (!foreground.current || owner.current !== id)
+              throw new Error("Return to PaceClub and try again.");
+            await startTracking(next);
+            setSignal("Waiting for an accurate GPS fix");
+            publish(next);
+            if (type) setPoints([]);
+            if (mode === "foreground" && !foreground.current) {
+              void pause("Screen-only recording paused. Tap Resume to continue.");
+            }
+          } catch (error) {
+            const paused = await localStore.change(next, saved => ({
+              activity: pauseActivity(saved, saved.updatedAt, "GPS could not start. Tap Resume to retry."),
+            })).catch(storageFailure);
+            if (paused) publish(paused.activity);
+            await stopTracking();
+            throw error;
+          }
         });
-        try {
-          await watch(id);
-        } catch (e) {
-          await pause("GPS could not start. Tap Resume to retry.");
-          throw e;
-        }
       });
     },
-    [withAction, ready, fatal, run, publish, watch, pause, storageFailure],
+    [withAction, ready, fatal, publish, pause, storageFailure],
   );
   const finish = useCallback(
     async () =>
       withAction(async () => {
-        stop();
         const at = Date.now();
-        return run(async () => {
+        return runRecorder(async () => {
           const a = current.current;
           if (!a || a.userId !== owner.current) return;
-          const next = finishActivity(
-            {
-              ...a,
+          const saved = await localStore.change(a, latest => ({
+            activity: finishActivity({
+              ...latest,
               ...(motion.current ? { motion: { ...motion.current } } : {}),
-            },
-            at,
-          );
-          try {
-            await localStore.save(next);
-          } catch (e) {
-            storageFailure(e);
-            throw e;
-          }
-          publish(next);
-          return next.id;
+            }, at),
+          })).catch(storageFailure);
+          if (!saved) return;
+          publish(saved.activity);
+          await stopTracking();
+          return saved.activity.id;
         });
       }),
-    [withAction, stop, run, publish, storageFailure, motion],
+    [withAction, publish, storageFailure, motion],
   );
   const discard = useCallback(
     async (id: string) => {
       await withAction(async () => {
-        if (current.current?.id === id) stop();
-        await run(async () => {
+        await runRecorder(async () => {
           const user = owner.current;
           if (!user) return;
           await localStore.discard(user, id);
@@ -385,12 +335,13 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
             current.current = null;
             setActivity(null);
             setPoints([]);
+            await stopTracking();
           }
           await refreshList(user);
         });
       });
     },
-    [withAction, stop, run, refreshList],
+    [withAction, refreshList],
   );
   const syncNow = useCallback(
     async (force = false) => {
@@ -468,32 +419,28 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
   );
   const saveSafety = useCallback(
     async (event: SafetyEvent) => {
-      await run(async () => {
+      await runRecorder(async () => {
         const user = owner.current;
         if (!user) return;
-        const a =
-          current.current?.id === event.activityId
-            ? current.current
-            : (await localStore.list(user)).find(
-                (x) => x.id === event.activityId,
-              );
-        if (!a || a.userId !== user) return;
-        const events = [
-          ...(a.safetyEvents || []).filter((e) => e.id !== event.id),
-          event,
-        ];
-        if (events.length > 100) throw Error("Check-in event limit reached.");
-        const next: LocalActivity = {
-          ...a,
-          safetyEvents: events,
-          sync: a.sync === "synced" ? "queued" : a.sync,
-        };
-        await localStore.save(next);
-        if (current.current?.id === a.id) publish(next);
+        const saved = await localStore.change({ userId: user, id: event.activityId }, a => {
+          const events = [
+            ...(a.safetyEvents || []).filter(e => e.id !== event.id),
+            event,
+          ];
+          if (events.length > 100) throw Error("Check-in event limit reached.");
+          return {
+            activity: {
+              ...a, safetyEvents: events,
+              sync: a.sync === "synced" ? "queued" : a.sync,
+            },
+          };
+        });
+        if (!saved) return;
+        if (current.current?.id === event.activityId) publish(saved.activity);
         else await refreshList(user);
       });
     },
-    [run, publish, refreshList],
+    [publish, refreshList],
   );
   const own = activity?.userId === userId ? activity : null;
   return (
@@ -519,7 +466,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
         reload: () => setReloadIndex((n) => n + 1),
       }}
     >
-      {own?.phase === "recording" && !fatal && <Awake />}
+      {own?.phase === "recording" && own.tracking === "foreground" && !fatal && <Awake />}
       {children}
     </RecorderContext.Provider>
   );

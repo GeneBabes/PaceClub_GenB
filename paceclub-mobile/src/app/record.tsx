@@ -5,8 +5,8 @@ import { Choices } from "../full/ui";
 import { useData, checked, db, rpc } from "../full/data";
 import type { Club, Challenge } from "../full/types";
 import { useEffect, useState } from "react";
-import { Alert, Linking, Pressable, Text, View } from "react-native";
-import { Link, router } from "expo-router";
+import { Alert, Linking, Platform, Pressable, Text, View } from "react-native";
+import { Link, router, useCanGoBack } from "expo-router";
 import { activeMs, type ActivityType } from "../activity/model";
 import { useAuth } from "../providers/AuthProvider";
 import { useRecorder } from "../providers/RecorderProvider";
@@ -22,6 +22,7 @@ import {
 export default function RecordScreen() {
   const { session, ready: authReady } = useAuth();
   const recorder = useRecorder();
+  const canGoBack = useCanGoBack();
   const { primary, accent } = useTheme();
   const [club, setClub] = useState(""),
     [challenge, setChallenge] = useState("");
@@ -79,8 +80,13 @@ export default function RecordScreen() {
         {a ? `Your ${a.type}. Your pace.` : "Let’s get moving."}
       </Text>
       <Text style={ui.text}>
-        Keep PaceClub open while recording. Your screen stays awake; switching
-        apps or locking the phone pauses the activity.
+        {a?.phase === "recording" && a.tracking === "foreground"
+          ? "Screen-only recording. Keep PaceClub open and your screen on. Background tracking needs an installed build and location permission."
+          : a?.phase === "recording"
+            ? "Recording continues when you lock the screen or switch apps. Leave PaceClub in Recents. Pause or finish to stop GPS."
+            : Platform.OS === "ios"
+              ? "Choose Always for location access to record with the screen locked. GPS is used only during an activity you start."
+              : "PaceClub uses GPS during your activity, even with the screen off. Allow notifications to see when recording is active."}
       </Text>
       {!recorder.ready && !recorder.fatal && (
         <Text style={ui.text}>Loading saved activities…</Text>
@@ -238,6 +244,11 @@ export default function RecordScreen() {
       <Link href="/activities" style={ui.link}>
         Saved activities & uploads
       </Link>
+      {!canGoBack && (
+        <Link href="/hub/home" replace style={ui.link}>
+          Back to overview
+        </Link>
+      )}
       <Pressable
         accessibilityRole="button"
         onPress={() => void Linking.openSettings()}

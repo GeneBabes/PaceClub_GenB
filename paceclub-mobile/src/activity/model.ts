@@ -35,6 +35,8 @@ export type RecordingOptions = {
   challengeId?: string | null;
 };
 export type LocalActivity = {
+  tracking?: "background" | "foreground";
+  recordedInBackground?: boolean;
   clubId?: string | null;
   challengeId?: string | null;
   motion?: MotionSummary;
@@ -164,6 +166,7 @@ export function addFix(
   a: LocalActivity,
   fix: Fix,
   now: number,
+  delivery: "live" | "batch" = "live",
 ): { activity: LocalActivity; point?: Point; signal: string } {
   if (a.phase !== "recording") return { activity: a, signal: "Paused" };
   const valid =
@@ -179,7 +182,7 @@ export function addFix(
     fix.timestamp >= (a.activeSince ?? now) &&
     fix.timestamp > a.lastSampleAt &&
     fix.timestamp <= now + 2000 &&
-    now - fix.timestamp <= 15_000 &&
+    (delivery === "batch" || now - fix.timestamp <= 15_000) &&
     !fix.mocked;
   if (!valid)
     return {

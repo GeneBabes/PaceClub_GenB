@@ -93,14 +93,16 @@ export async function uploadActivity(
         Math.floor((a.endedAt! - a.startedAt) / 1000),
       ),
       sensor_summary: {
-        recorder: "paceclub-foreground-v1",
+        recorder: a.tracking === "background" || a.recordedInBackground
+          ? "paceclub-background-v1"
+          : "paceclub-foreground-v1",
         duration_basis: "manual_active_timer",
         verification: "unverified_device_report",
         segment_starts: segmentStarts,
         point_count: points.length,
         rejected_fixes: a.rejected,
         accuracy_limit_m: 35,
-        background_recording: false,
+        background_recording: a.recordedInBackground ?? false,
         motion: a.motion || { status: "not available" },
       },
     })

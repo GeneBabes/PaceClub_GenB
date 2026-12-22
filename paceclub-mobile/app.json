@@ -39,10 +39,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Allow PaceClub to record your route while you use the activity recorder.",
-          "isIosBackgroundLocationEnabled": false,
+          "locationWhenInUsePermission": "Allow PaceClub to record the route of a walk, run, or ride you start.",
+          "locationAlwaysAndWhenInUsePermission": "Allow PaceClub to keep recording your route when you lock your screen or switch apps. Tracking stops when you pause or finish.",
+          "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": false,
-          "isAndroidForegroundServiceEnabled": false
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "expo-notifications",
