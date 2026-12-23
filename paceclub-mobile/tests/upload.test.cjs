@@ -60,3 +60,13 @@ test('another account and incomplete local route are rejected before writes', as
   await assert.rejects(uploadActivity(client, activity, points), /account/); assert.equal(state.writes, 0);
   state.user = 'alice'; await assert.rejects(uploadActivity(client, activity, points.slice(1)), /incomplete/); assert.equal(state.writes, 0);
 });
+test('verification keeps private notes and saved photos out of all uploaded data', async () => {
+  const { state, client } = backend();
+  await uploadActivity(client, {
+    ...activity,
+    details: { title: 'private-title', description: 'private-notes', photoName: 'private-photo.jpg' },
+  }, points);
+  const payload = JSON.stringify([state.row, ...state.points.values()]);
+  assert.doesNotMatch(payload, /private-|photoName|description/);
+  assert.equal(state.row.status, 'submitted');
+});

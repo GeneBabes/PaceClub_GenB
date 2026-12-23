@@ -98,6 +98,8 @@ export type Notice = {
 };
 export type Conversation = {
   id: string;
+  created_at: string;
+  messages: Message[];
   type: string;
   clan_id: number | null;
   club_id: string | null;

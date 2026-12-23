@@ -31,7 +31,7 @@ export default function Layout() {
             />
             <Stack.Screen
               name="activity/[id]"
-              options={{ title: "Activity review" }}
+              options={{ title: "Activity summary" }}
             />
             <Stack.Screen
               name="hub/[section]"

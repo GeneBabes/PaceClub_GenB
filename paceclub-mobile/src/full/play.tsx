@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { Text, View } from "react-native";
+import { router } from "expo-router";
+import { Icon } from "../components/Icon";
+import { useTheme } from "../components/theme";
+import { Search } from "./community/shared";
 import { useAccountData } from "./Context";
 import { checked, db, date, km, rpc, useAction, useData } from "./data";
 import {
@@ -293,6 +297,9 @@ function Leaderboard({ challenge: c }: { challenge: Challenge }) {
   );
 }
 export function Clubs() {
+  const { accent, tint } = useTheme();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
   const id = useAccountData().data!.profile.id,
     a = useAction(),
     q = useData("clubs", () => rpc<Club[]>("pc_club_directory"), [
@@ -302,14 +309,16 @@ export function Clubs() {
     [description, setDescription] = useState(""),
     [selected, setSelected] = useState(""),
     [creating, setCreating] = useState(false);
+  const clubs = q.data?.filter(c =>
+    (filter === "all" || (filter === "mine" ? !!c.my_role : !c.my_role && c.is_open)) &&
+    (c.name + " " + c.description).toLowerCase().includes(search.trim().toLowerCase()),
+  ).sort((a, b) => Number(!!b.my_role) - Number(!!a.my_role));
   return (
-    <Frame
-      title="Find your people."
-      subtitle="Mixed clans, shared goals, a little encouragement."
-    >
-      <Button secondary onPress={() => setCreating(!creating)}>
-        Create a club
-      </Button>
+    <Frame title="Clubs">
+      <Search label="Find a club" value={search} onChange={setSearch} />
+      <Choices label="Explore" value={filter} onChange={setFilter}
+        options={[{ id: "all", label: "All" }, { id: "mine", label: "My clubs" }, { id: "open", label: "Open to join" }]} />
+      <Button secondary onPress={() => setCreating(!creating)}>{creating ? "Cancel" : "Create a club"}</Button>
       {creating && (
         <Card>
           <Field
@@ -344,24 +353,33 @@ export function Clubs() {
       )}
       <Feedback state={q} />
       <Feedback state={a} />
-      {q.data?.map((c) => (
+      {clubs?.map((c) => (
         <Card key={c.id}>
-          <H>{c.name}</H>
-          <P>{c.description}</P>
-          <P>
-            {c.member_count} members ·{" "}
-            {c.is_open ? "Open to join" : "Closed to new members"}{" "}
-            {c.my_role ? "· " + c.my_role : ""}
-          </P>
+          <View style={ui.row}>
+            <View style={{ borderRadius: 18, padding: 13, backgroundColor: tint }}>
+              <Icon name="community" color={accent} size={25} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <H>{c.name}</H>
+              <Text style={ui.caption}>
+                {c.member_count} {c.member_count === 1 ? "member" : "members"} · {c.is_open ? "Open" : "Closed"}
+                {c.my_role ? " · " + c.my_role : ""}
+              </Text>
+            </View>
+          </View>
+          {!!c.description && <P>{c.description}</P>}
           {c.my_role ? (
             <>
+              <Button onPress={() => router.push({ pathname: "/hub/[section]", params: { section: "chat", club: c.id } })}>
+                Open club chat
+              </Button>
               <Button
                 secondary
                 onPress={() => setSelected(selected === c.id ? "" : c.id)}
               >
-                Members & club management
+                {selected === c.id ? "Hide members" : "Members & club management"}
               </Button>
-              {c.my_role !== "owner" && (
+              {selected === c.id && c.my_role !== "owner" && (
                 <Button
                   secondary
                   disabled={a.busy}
@@ -400,6 +418,7 @@ export function Clubs() {
         </Card>
       ))}
       {q.data?.length === 0 && <P>Start the first club in your community.</P>}
+      {!!q.data?.length && !clubs?.length && <P>No clubs match your search and filter.</P>}
     </Frame>
   );
 }

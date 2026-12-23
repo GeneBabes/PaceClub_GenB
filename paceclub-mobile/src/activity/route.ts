@@ -2,9 +2,10 @@ import type { Point } from "./model";
 import type { Geometry } from "../full/types";
 
 type Sample = Pick<Point, "latitude" | "longitude" | "segment">;
+type Camera = { zoom: number; x: number; y: number; focus?: Sample };
 export function routeGeometry(
   points: Sample[], width = 320, height = 220, areas: Geometry[] = [],
-  camera = { zoom: 0, x: 0, y: 0 },
+  camera: Camera = { zoom: 0, x: 0, y: 0 },
 ) {
   const rings = areas.map(g => g.type === "Polygon"
     ? g.coordinates as number[][][] : (g.coordinates as number[][][][]).flat());
@@ -19,7 +20,8 @@ export function routeGeometry(
   }
   const route = points.map(p => project(p.longitude, p.latitude));
   const polygons = rings.map(area => area.map(ring => ring.map(([x,y]) => project(x,y))));
-  const bounds = route.length ? route : polygons[0]?.flat() ?? [];
+  const bounds = camera.focus ? [project(camera.focus.longitude, camera.focus.latitude)]
+    : route.length ? route : polygons[0]?.flat() ?? [];
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const p of bounds) {
     left = Math.min(left, p.x);
@@ -40,10 +42,18 @@ export function routeGeometry(
   const outlines = polygons.map(area => area.filter(r => r.length).map(r =>
     "M" + r.map(p => pair(screen(p))).join(" L") + " Z").join(" "));
   const paths: string[] = [];
+  let visible: ReturnType<typeof screen> | undefined;
   route.forEach((p,i) => {
-    const xy = pair(screen(p));
-    if (!i || points[i].segment !== points[i-1].segment) paths.push("M" + xy);
-    else paths[paths.length-1] += " L" + xy;
+    const xy = screen(p);
+    const start = !i || points[i].segment !== points[i-1].segment;
+    const end = points[i].segment !== points[i+1]?.segment;
+    // Keep segment endpoints but avoid sending thousands of subpixel
+    // vertices over the native SVG boundary on a long route.
+    if (!start && !end && visible &&
+        Math.abs(visible.x - xy.x) < 1 && Math.abs(visible.y - xy.y) < 1) return;
+    if (start) paths.push("M" + pair(xy));
+    else paths[paths.length-1] += " L" + pair(xy);
+    visible = xy;
   });
   const tiles = [];
   for (let x = Math.floor(x0 / 256); x * 256 < x0 + width; x++) {

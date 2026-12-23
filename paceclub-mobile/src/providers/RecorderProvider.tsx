@@ -19,6 +19,7 @@ import {
   recoverActivity,
   recoverCheckIns,
   resumeActivity,
+  setAutoPause,
   submissionProblem,
   type ActivityType,
   type LocalActivity,
@@ -31,6 +32,7 @@ import {
   startTracking, stopTracking, trackingMode,
 } from "../activity/location-task";
 import { useMotion } from "../activity/motion";
+import { removeSavedPhoto, saveActivityDetails, type DetailsDraft } from "../activity/details";
 import { localStore } from "../activity/store";
 import { uploadActivity } from "../activity/sync";
 import { useAuth } from "./AuthProvider";
@@ -49,14 +51,15 @@ type Recorder = {
   busy: boolean;
   syncing: boolean;
   message: string;
-  signal: string;
+  toggleAutoPause: (enabled: boolean) => Promise<void>;
   fatal: boolean;
   saveSafety: (event: SafetyEvent) => Promise<void>;
   start: (type: ActivityType, options?: RecordingOptions) => Promise<void>;
   pause: (reason?: string) => Promise<void>;
   resume: () => Promise<void>;
   finish: () => Promise<string | undefined>;
-  discard: (id: string) => Promise<void>;
+  discard: (id: string) => Promise<boolean | undefined>;
+  saveDetails: (id: string, draft: DetailsDraft) => Promise<void>;
   submit: (id: string) => Promise<void>;
   retry: () => Promise<void>;
   reload: () => void;
@@ -81,8 +84,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
     [busy, setBusy] = useState(false),
     [syncing, setSyncing] = useState(false);
   const [fatal, setFatal] = useState(false),
-    [message, setMessage] = useState(""),
-    [signal, setSignal] = useState("GPS starts when you tap Start");
+    [message, setMessage] = useState("");
   const [reloadIndex, setReloadIndex] = useState(0);
   const publish = useCallback((a: LocalActivity) => {
     current.current = a.phase === "finished" ? null : a;
@@ -105,14 +107,13 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => observeTracking({
-    update({ activity: next, points: batch, signal }) {
+    update({ activity: next, points: batch }) {
       if (next.userId !== owner.current || next.id !== current.current?.id) return;
       current.current = next;
       // Avoid rendering the live map under the lock screen. Reload from
       // SQLite on return, including samples saved by a headless runtime.
       if (!foreground.current) return;
       publish(next);
-      if (signal) setSignal(signal);
       if (batch?.length) setPoints(previous => [...previous, ...batch]);
     },
     failure: storageFailure,
@@ -175,7 +176,6 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
       if (live) {
         publish(live);
         setPoints(route);
-        if (live.lastPoint) setSignal("GPS ready");
       }
       setReady(true);
     }).catch(storageFailure);
@@ -201,7 +201,6 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
         if (owner.current !== a.userId) return;
         publish(saved);
         setPoints(route);
-        if (saved.lastPoint) setSignal("GPS ready");
       }).catch(storageFailure);
     });
     return () => listener.remove();
@@ -284,7 +283,6 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
             if (!foreground.current || owner.current !== id)
               throw new Error("Return to PaceClub and try again.");
             await startTracking(next);
-            setSignal("Waiting for an accurate GPS fix");
             publish(next);
             if (type) setPoints([]);
             if (mode === "foreground" && !foreground.current) {
@@ -302,6 +300,19 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
       });
     },
     [withAction, ready, fatal, publish, pause, storageFailure],
+  );
+  const toggleAutoPause = useCallback(
+    async (enabled: boolean) => {
+      await withAction(() => runRecorder(async () => {
+        const a = current.current;
+        if (!a || a.userId !== owner.current || fatal) return;
+        const next = await localStore.change(a, saved => ({
+          activity: setAutoPause(saved, enabled, Date.now()),
+        }));
+        if (next) publish(next.activity);
+      }).catch(storageFailure));
+    },
+    [withAction, fatal, publish, storageFailure],
   );
   const finish = useCallback(
     async () =>
@@ -324,13 +335,23 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
       }),
     [withAction, publish, storageFailure, motion],
   );
+  const saveDetails = useCallback(
+    async (id: string, draft: DetailsDraft) => {
+      if (!userId || owner.current !== userId) throw Error("Sign in to the recording account.");
+      await saveActivityDetails({ userId, id }, draft);
+      // A different activity can be recording while a summary is edited.
+      await refreshList(userId);
+    },
+    [userId, refreshList],
+  );
   const discard = useCallback(
     async (id: string) => {
-      await withAction(async () => {
-        await runRecorder(async () => {
+      return withAction(async () => {
+        return runRecorder(async () => {
           const user = owner.current;
           if (!user) return;
-          await localStore.discard(user, id);
+          const removed = await localStore.discard(user, id);
+          if (!removed) return;
           if (current.current?.id === id) {
             current.current = null;
             setActivity(null);
@@ -338,6 +359,8 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
             await stopTracking();
           }
           await refreshList(user);
+          removeSavedPhoto(removed.details?.photoName);
+          return true;
         });
       });
     },
@@ -453,7 +476,8 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
         busy,
         syncing,
         message,
-        signal,
+        toggleAutoPause,
+        saveDetails,
         fatal,
         saveSafety,
         start: (type, options) => begin(type, options),

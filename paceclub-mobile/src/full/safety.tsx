@@ -145,9 +145,10 @@ export function SafetyPrompt() {
     void a.run(() => update(e), "");
   };
   useEffect(() => {
+    if (activeEvent?.status !== "prompted") return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [activeEvent?.status]);
   useEffect(() => {
     const at = activity?.motion?.alertAt || 0;
     if (
@@ -205,7 +206,7 @@ export function SafetyPrompt() {
               Math.ceil(
                 (activeEvent.detectedAt +
                   (q.data?.settings?.prompt_timeout_seconds || 30) * 1000 -
-                  now) /
+                  Math.max(activeEvent.detectedAt, now)) /
                   1000,
               ),
             )}{" "}

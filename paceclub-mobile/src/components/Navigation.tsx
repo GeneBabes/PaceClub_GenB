@@ -31,8 +31,8 @@ const groups = [
 
 const tabs = [
   ["community", "Feed", "feed"],
-  ["clubs", "Clubs", "community"],
   ["chat", "Messages", "chat"],
+  ["clubs", "Clubs", "community"],
 ] as const;
 
 function goTo(section: string) {
@@ -50,10 +50,10 @@ export function CommunityTabs({ section }: { section: string }) {
           <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected }}
             onPress={() => { if (!selected) goTo(id); }}
             style={({ pressed }) => [
-              styles.tab, selected && { backgroundColor: primary }, pressed && ui.pressed,
+              styles.tab, selected && { borderBottomColor: primary }, pressed && ui.pressed,
             ]}>
-            <Icon name={icon} size={16} color={selected ? colors.dark : colors.ink} />
-            <Text style={[styles.tabLabel, selected && { color: colors.dark }]}>{label}</Text>
+            <Icon name={icon} size={17} color={selected ? primary : colors.muted} />
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tabLabel, selected && { color: primary }]}>{label}</Text>
           </Pressable>
         );
       })}
@@ -184,12 +184,12 @@ const styles = StyleSheet.create({
     borderTopWidth: 1, paddingTop: 16,
   },
   tabs: {
-    backgroundColor: colors.light, flexDirection: "row", flexWrap: "wrap", gap: 4,
-    borderWidth: 1, borderColor: colors.border, padding: 4, borderRadius: 17,
+    flexDirection: "row", width: "100%", maxWidth: 720, alignSelf: "center",
+    borderBottomWidth: 1, borderColor: colors.border, paddingHorizontal: 10,
   },
   tab: {
     flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
-    paddingHorizontal: 7, minHeight: 44, gap: 5, borderRadius: 12,
+    paddingHorizontal: 4, minHeight: 46, gap: 6, borderBottomWidth: 3, borderBottomColor: "transparent",
   },
-  tabLabel: { fontSize: 13, color: colors.ink, fontWeight: "600", flexShrink: 1 },
+  tabLabel: { fontSize: 13, color: colors.muted, fontWeight: "700", flexShrink: 1 },
 });

@@ -96,7 +96,7 @@ export async function uploadActivity(
         recorder: a.tracking === "background" || a.recordedInBackground
           ? "paceclub-background-v1"
           : "paceclub-foreground-v1",
-        duration_basis: "manual_active_timer",
+        duration_basis: a.autoPauseCount ? "auto_pause_active_timer" : "manual_active_timer",
         verification: "unverified_device_report",
         segment_starts: segmentStarts,
         point_count: points.length,

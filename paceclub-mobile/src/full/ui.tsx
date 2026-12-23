@@ -78,6 +78,8 @@ export function Field({
         onBlur={() => setFocused(false)}
         multiline={multiline}
         keyboardType={keyboardType}
+        autoCapitalize={keyboardType === "url" ? "none" : "sentences"}
+        autoCorrect={keyboardType === "url" ? false : undefined}
         maxLength={maxLength}
         style={[
           styles.input,
@@ -189,8 +191,7 @@ export function Frame({ title, subtitle, children }: {
   const { section } = useLocalSearchParams<{ section?: string }>();
   const { accent } = useTheme();
   return (
-    <Screen full header={<TopBar section={section} />}>
-      {section && <CommunityTabs section={section} />}
+    <Screen full header={<><TopBar section={section} />{section && <CommunityTabs section={section} />}</>}>
       <View style={styles.pageTitle}>
         <Text style={[ui.eyebrow, { color: accent }]}>
           {section ? eyebrows[section] || "PACECLUB" : "YOUR FIRST STEPS"}
@@ -209,6 +210,7 @@ export function Confirm(label: string, body: string, work: () => void) {
     { text: "Confirm", onPress: work },
   ]);
 }
+const avatarColors = ["#63364e", "#434279", "#27585b", "#74412c", "#394a73", "#52356c"];
 export function Photo({
   path,
   bucket = "activity-photos",
@@ -216,6 +218,8 @@ export function Photo({
   gold = false,
   name,
   size = 80,
+  cover = false,
+  colorful = false,
 }: {
   path: string | null;
   bucket?: string;
@@ -223,10 +227,13 @@ export function Photo({
   gold?: boolean;
   name?: string;
   size?: number;
+  cover?: boolean;
+  colorful?: boolean;
 }) {
   const [signed, setSigned] = useState<{ key: string; url: string } | null>(
     null,
   );
+  const [failed, setFailed] = useState("");
   useEffect(() => {
     if (!path) return;
     let live = true;
@@ -235,10 +242,12 @@ export function Photo({
         const data = checked(
           await db.storage.from(bucket).createSignedUrl(path, 300),
         );
-        if (live && data)
+        if (live && data) {
+          setFailed("");
           setSigned({ key: bucket + path, url: data.signedUrl });
+        }
       } catch {
-        if (live) setSigned(null);
+        if (live) { setSigned(null); setFailed(bucket + path); }
       }
     };
     void refresh();
@@ -253,12 +262,19 @@ export function Photo({
     borderWidth: gold ? 3 : 1, borderColor: gold ? "#d3a547" : colors.border,
     backgroundColor: colors.surface,
   };
-  if (!signed || signed.key !== bucket + path) {
+  if (!signed || signed.key !== bucket + path || failed === signed.url) {
+    if (cover) return <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface, justifyContent: "center", alignItems: "center" }]}>
+      <Text style={ui.caption}>{failed ? "Photo unavailable" : "Loading photo…"}</Text>
+    </View>;
     if (!avatar || !name) return null;
+    const initials = name.trim().split(/\s+/).slice(0, colorful ? 2 : 1)
+      .map(word => Array.from(word)[0]).join("").toUpperCase();
+    const index = Array.from(name).reduce((n, letter) => n + letter.charCodeAt(0), 0) % avatarColors.length;
     return (
-      <View style={[avatarStyle, { alignItems: "center", justifyContent: "center" }]}>
-        <Text style={[ui.heading, { fontSize: size * 0.4 }]}>
-          {Array.from(name.trim())[0]?.toUpperCase() || "P"}
+      <View style={[avatarStyle, { alignItems: "center", justifyContent: "center" },
+        colorful && { backgroundColor: avatarColors[index] }]}>
+        <Text style={[ui.heading, { fontSize: size * (initials.length > 1 ? 0.33 : 0.4) }]}>
+          {initials || "P"}
         </Text>
       </View>
     );
@@ -267,7 +283,8 @@ export function Photo({
     <Image
       accessibilityLabel={avatar ? "Profile picture" : "Shared activity photo"}
       source={{ uri: signed.url }}
-      style={avatar ? avatarStyle : { height: 210, width: "100%", borderRadius: 12 }}
+      onError={() => setFailed(signed.url)}
+      style={cover ? StyleSheet.absoluteFill : avatar ? avatarStyle : { height: 210, width: "100%", borderRadius: 12 }}
     />
   );
 }

@@ -2,19 +2,12 @@ import { AppState, PermissionsAndroid, Platform } from "react-native";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import {
-  addFix, MAX_SESSION_MS, pauseActivity, recoverActivity,
+  addFix, MAX_GAP_MS, MAX_SESSION_MS, pauseActivity, recoverActivity,
   type LocalActivity, type Point,
 } from "./model";
 import { localStore } from "./store";
 
 const taskName = "paceclub-activity-gps-v1";
-const gps: Location.LocationOptions = {
-  accuracy: Location.Accuracy.BestForNavigation,
-  timeInterval: 2000,
-  // Request fixes even when stationary for checkpoints and the session limit.
-  // addFix still excludes stationary jitter from distance.
-  distanceInterval: 0,
-};
 
 // Native callbacks, button presses and account changes must run in order.
 let tail: Promise<unknown> = Promise.resolve();
@@ -24,7 +17,7 @@ export function runRecorder<T>(work: () => Promise<T>): Promise<T> {
   return next;
 }
 
-type Update = { activity: LocalActivity; points?: Point[]; signal?: string };
+type Update = { activity: LocalActivity; points?: Point[] };
 type Listener = { update: (change: Update) => void; failure: (error: unknown) => void };
 let listener: Listener | undefined;
 let attachedId: string | undefined;
@@ -106,29 +99,33 @@ function applyLocations(
   const now = Date.now();
   if (a.phase !== "recording") return { activity: a };
   if (error) return { activity: pauseActivity(a, a.updatedAt, error) };
-  if (interrupted(a, now)) return { activity: recoverActivity(a) };
+  if (limitReached(a, now)) return { activity: recoverActivity(a) };
 
+  // On a cold start a delayed batch may cover the entire time since the
+  // checkpoint. Require continuous fixes before trusting a long interval.
+  const coldGap = interrupted(a, now);
+  let coveredUntil = a.updatedAt;
   let activity = a;
-  let signal = "Waiting for an accurate GPS fix";
   const points: Point[] = [];
   for (const location of [...locations].sort((a, b) => a.timestamp - b.timestamp)) {
     const { timestamp, coords, mocked } = location;
-    // Ignore deliveries from a previous activity or the interval before Resume.
-    if (timestamp < (a.activeSince ?? now) || timestamp <= activity.lastSampleAt) continue;
     const result = addFix(activity, {
       timestamp, latitude: coords.latitude, longitude: coords.longitude,
-      accuracy: coords.accuracy, mocked,
+      accuracy: coords.accuracy, speed: coords.speed, mocked,
     }, now, a.tracking === "background" ? "batch" : "live");
     activity = result.activity;
-    signal = result.signal;
+    if (coldGap && !activity.gpsIssue && activity.lastSampleAt - coveredUntil <= MAX_GAP_MS) {
+      coveredUntil = Math.max(coveredUntil, activity.lastSampleAt);
+    }
     if (result.point) points.push(result.point);
   }
+  if (coldGap && now - coveredUntil > MAX_GAP_MS) return { activity: recoverActivity(a) };
   return {
     activity: {
       ...activity, updatedAt: now,
       recordedInBackground: activity.recordedInBackground || (background && points.length > 0),
     },
-    points, signal,
+    points,
   };
 }
 
@@ -168,6 +165,12 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(
 );
 
 export async function startTracking(activity: LocalActivity) {
+  const gps: Location.LocationOptions = {
+    accuracy: Location.Accuracy.Highest,
+    timeInterval: activity.type === "walk" ? 3000 : 2000,
+    // Stationary fixes are needed for auto-pause and durable checkpoints.
+    distanceInterval: 0,
+  };
   if (activity.tracking === "background") {
     await Location.startLocationUpdatesAsync(taskName, {
       ...gps,
@@ -178,8 +181,8 @@ export async function startTracking(activity: LocalActivity) {
       deferredUpdatesInterval: 0,
       ...(Platform.OS === "android" ? {
         foregroundService: {
-          notificationTitle: "PaceClub is recording your " + activity.type,
-          notificationBody: "GPS is active. Open PaceClub to pause or finish.",
+          notificationTitle: "PaceClub · GPS active for your " + activity.type,
+          notificationBody: "Open PaceClub to pause or finish.",
           notificationColor: "#9e4178",
           killServiceOnDestroy: false,
         },

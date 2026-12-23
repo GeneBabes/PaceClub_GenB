@@ -40,7 +40,7 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "Allow PaceClub to record the route of a walk, run, or ride you start.",
-          "locationAlwaysAndWhenInUsePermission": "Allow PaceClub to keep recording your route when you lock your screen or switch apps. Tracking stops when you pause or finish.",
+          "locationAlwaysAndWhenInUsePermission": "Allow PaceClub to record with the screen locked or while using other apps. Auto-pause uses GPS to detect movement. Tap Pause or Finish to stop GPS.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": true
@@ -52,7 +52,8 @@
         {
           "motionPermission": "Use motion signals during recording for optional check-ins and device quality summaries."
         }
-      ]
+      ],
+      "expo-video"
     ],
     "extra": {
       "eas": {

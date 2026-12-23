@@ -7,13 +7,11 @@ import {
   type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Link } from "expo-router";
+import { Link, router } from "expo-router";
+import { useRecorder } from "../providers/RecorderProvider";
+import { Icon } from "./Icon";
 import type { ReactNode } from "react";
-import {
-  duration,
-  pace,
-  type LocalActivity,
-} from "../activity/model";
+import type { LocalActivity } from "../activity/model";
 
 import { Backdrop, colors, display, rose, useTheme } from "./theme";
 
@@ -68,30 +66,60 @@ export const ui = StyleSheet.create({
     paddingVertical: 5, paddingHorizontal: 10, borderRadius: 20, fontSize: 12,
     fontWeight: "600", overflow: "hidden",
   },
-  metric: { flexGrow: 1, flexBasis: 105, gap: 2 },
   number: { color: colors.ink, fontFamily: display, fontSize: 30, fontVariant: ["tabular-nums"] },
   timer: {
     color: colors.ink, fontSize: 43, fontWeight: "600", fontVariant: ["tabular-nums"],
     letterSpacing: -1,
   },
+  liveBar: {
+    flexDirection: "row", alignItems: "center", gap: 9, minHeight: 46, paddingHorizontal: 14,
+    paddingVertical: 9, borderWidth: 1, borderColor: colors.border, borderRadius: 14,
+    marginHorizontal: 16, marginVertical: 5, maxWidth: 684,
+  },
 });
 
-export function Screen({ children, full = false, header }: {
+function RecordingBanner() {
+  const { activity: a } = useRecorder();
+  const { accent, tint } = useTheme();
+  if (!a) return null;
+  const label = activityLabel(a);
+  return (
+    <View style={{ width: "100%", maxWidth: 720, alignSelf: "center" }}>
+      <Pressable accessibilityRole="button" accessibilityHint="Return to recorder"
+        onPress={() => router.navigate("/record")}
+        style={({ pressed }) => [ui.liveBar, { backgroundColor: tint }, pressed && ui.pressed]}>
+        <Icon name={a.type} color={accent} />
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.label, { flex: 1 }]}>
+          {label} · {a.type}
+        </Text>
+        <Text style={ui.label}>{(a.distanceM / 1000).toFixed(2)} km</Text>
+        <Icon name="chevron" size={16} color={accent} />
+      </Pressable>
+    </View>
+  );
+}
+
+export function Screen({ children, full = false, header, footer, recorder = false, scroll = true }: {
   children: ReactNode;
   full?: boolean;
   header?: ReactNode;
+  footer?: ReactNode;
+  recorder?: boolean;
+  scroll?: boolean;
 }) {
   return (
     <SafeAreaView edges={full ? ["top", "bottom", "left", "right"] : ["bottom", "left", "right"]} style={ui.screen}>
       <Backdrop />
       {header}
-      <ScrollView
+      {!recorder && <RecordingBanner />}
+      {scroll ? <ScrollView
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={ui.content}
       >
         {children}
-      </ScrollView>
+      </ScrollView> : children}
+      {footer}
     </SafeAreaView>
   );
 }
@@ -142,46 +170,10 @@ export function AccountRequired() {
     </Screen>
   );
 }
-export function Metrics({
-  activity,
-  seconds,
-}: {
-  activity: LocalActivity;
-  seconds: number;
-}) {
-  return (
-    <View style={{ gap: 18 }}>
-      <View>
-        <Text style={ui.eyebrow}>ACTIVE TIME</Text>
-        <Text style={ui.timer} numberOfLines={1} adjustsFontSizeToFit>{duration(seconds)}</Text>
-      </View>
-      <View style={ui.row}>
-        <View style={ui.metric}>
-          <Text style={ui.number}>
-            {(activity.distanceM / 1000).toFixed(2)}
-          </Text>
-          <Text style={ui.text}>kilometres</Text>
-        </View>
-        <View style={ui.metric}>
-          <Text style={ui.number}>
-            {activity.type === "ride"
-              ? seconds > 0
-                ? ((activity.distanceM / seconds) * 3.6).toFixed(1)
-                : "—"
-              : pace(activity.distanceM, seconds)}
-          </Text>
-          <Text style={ui.text}>
-            {activity.type === "ride" ? "average km/h" : "average min/km"}
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
-}
 export { ActivityMap as RouteTrace } from "./ActivityMap";
 export function activityLabel(a: LocalActivity) {
   return a.phase === "recording"
-    ? "Recording"
+    ? a.autoPaused ? "Auto-paused" : "Recording"
     : a.phase === "paused"
       ? "Paused"
       : a.sync === "synced"

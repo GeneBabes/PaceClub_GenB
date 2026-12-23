@@ -2,6 +2,19 @@ import Svg, { Path } from "react-native-svg";
 import { colors } from "./theme";
 
 const paths = {
+  plus: "M12 4v16M4 12h16",
+  search: "M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M16 16l6 6",
+  send: "M2 3l20 9-20 9 3-9ZM5 12h16",
+  write: "M13 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-8M8 16l1-4L19 2l3 3-10 10Z",
+  heart: "M12 21C10 19 2 14 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 6-8 11-10 13Z",
+  more: "M4 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0M11 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0M18 12a1 1 0 1 0 2 0 1 1 0 0 0-2 0",
+  expand: "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6",
+  reply: "M10 5l-8 7 8 7v-5q8 0 12 6-1-11-12-11Z",
+  smile: "M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0M8 14q4 6 8 0M8 9h.5M15.5 9h.5",
+  film: "M3 5q0-2 2-2h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2ZM3 8h18M8 3l3 5m3-5 3 5M10 12l5 2.5-5 2.5Z",
+  down: "M5 9l7 7 7-7",
+  globe: "M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20Z",
+  check: "M4 12l5 5L20 6",
   menu: "M3 5h18M3 12h18M3 19h18",
   close: "M5 5l14 14M5 19L19 5",
   chevron: "M9 5l7 7-7 7",
@@ -20,19 +33,24 @@ const paths = {
   trophy: "M6 3h12v6a6 6 0 0 1-12 0ZM6 5H2q0 7 5 7M18 5h4q0 7-5 7M12 15v6m-5 0h10",
   pin: "M20 10q0 5-8 12-8-7-8-12a8 8 0 1 1 16 0ZM15 10a3 3 0 1 0-6 0 3 3 0 1 0 6 0",
   clock: "M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M12 6v6h5",
+  lock: "M5 10h14v11H5ZM8 10V7a4 4 0 1 1 8 0v3M12 14v3",
+  pause: "M6 4h3v16H6ZM15 4h3v16h-3Z",
+  play: "M6 4l13 8-13 8Z",
+  flag: "M5 22V4q3-2 7 0t8 0v10q-4 2-8 0t-7 0",
+  locate: "M20 12a8 8 0 1 0-16 0 8 8 0 0 0 16 0M12 1v4m0 14v4M1 12h4m14 0h4M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0",
   gift: "M3 8h18v4H3ZM5 12v9h14v-9m-7-4v13M12 8C2 8 6-4 12 8c10 0 6-12 0 0",
   phone: "M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2ZM11 18h2",
   record: "M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0M16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0",
 };
 
 export type IconName = keyof typeof paths;
-export function Icon({ name, size = 20, color = colors.ink }: {
-  name: IconName; size?: number; color?: string;
+export function Icon({ name, size = 20, color = colors.ink, filled = false }: {
+  name: IconName; size?: number; color?: string; filled?: boolean;
 }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" accessible={false}>
       <Path d={paths[name]} stroke={color} strokeWidth={1.8}
-        strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        strokeLinecap="round" strokeLinejoin="round" fill={filled ? color : "none"} />
     </Svg>
   );
 }

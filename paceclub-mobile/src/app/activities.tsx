@@ -2,7 +2,8 @@ import { Link } from "expo-router";
 import { Text, View } from "react-native";
 import { Icon } from "../components/Icon";
 import { useTheme } from "../components/theme";
-import { duration } from "../activity/model";
+import { activeMs, duration } from "../activity/model";
+import { activityTitle } from "../activity/summary";
 import { useAuth } from "../providers/AuthProvider";
 import { useRecorder } from "../providers/RecorderProvider";
 import {
@@ -48,13 +49,13 @@ export default function ActivitiesScreen() {
             <Icon name={a.type} color={accent} size={24} />
             <Text style={ui.badge}>{activityLabel(a)}</Text>
           </View>
-          <Text style={ui.heading}>
-            {a.type[0].toUpperCase() + a.type.slice(1)} ·{" "}
+          <Text style={ui.heading} numberOfLines={2}>
+            {activityTitle(a)} ·{" "}
             {(a.distanceM / 1000).toFixed(2)} km
           </Text>
           <Text style={ui.text}>
             {new Date(a.startedAt).toLocaleString()} ·{" "}
-            {duration(a.activeMs / 1000)}
+            {duration(activeMs(a, a.updatedAt) / 1000)}
           </Text>
           <Link
             href={

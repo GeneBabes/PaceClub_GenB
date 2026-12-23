@@ -4,7 +4,7 @@ import type { LocalActivity, Point } from "./model";
 // A headless location callback has no React auth context. Only the activity
 // explicitly started with the native service can receive its GPS fixes.
 const trackingRow = "phase='recording' AND json_extract(body,'$.tracking')='background'";
-type Change = { activity: LocalActivity; points?: Point[]; signal?: string };
+type Change = { activity: LocalActivity; points?: Point[] };
 type Target = Pick<LocalActivity, "userId" | "id"> | "tracker";
 
 const database = openDatabaseAsync("paceclub-activities-v1.db").then(
@@ -176,6 +176,7 @@ export const localStore = {
           id,
         );
       });
+      return a;
     });
   },
 };
