@@ -42,6 +42,8 @@ export type ActivityDetails = {
   photoName?: string;
 };
 export type LocalActivity = {
+  // Only set by a separate claim confirmation after finishing a GPS route.
+  territory?: import("./claims").Claim;
   // Private journal data stays on this device, separate from the GPS upload.
   details?: ActivityDetails;
   tracking?: "background" | "foreground";

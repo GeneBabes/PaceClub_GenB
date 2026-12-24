@@ -41,6 +41,16 @@ export function routeGeometry(
   const pair = (p: ReturnType<typeof screen>) => p.x.toFixed(1) + "," + p.y.toFixed(1);
   const outlines = polygons.map(area => area.filter(r => r.length).map(r =>
     "M" + r.map(p => pair(screen(p))).join(" L") + " Z").join(" "));
+  const labels = polygons.map(area => {
+    const ring = area[0] ?? [];
+    if (ring.length < 4) return null;
+    const centre = { x: 0, y: 0 };
+    for (let i = 0; i < ring.length - 1; i++) {
+      centre.x += ring[i].x;
+      centre.y += ring[i].y;
+    }
+    return screen({ x: centre.x / (ring.length - 1), y: centre.y / (ring.length - 1) });
+  });
   const paths: string[] = [];
   let visible: ReturnType<typeof screen> | undefined;
   route.forEach((p,i) => {
@@ -63,7 +73,7 @@ export function routeGeometry(
         uri: `https://tile.openstreetmap.org/${zoom}/${column}/${y}.png` });
     }
   }
-  return { paths, outlines, tiles, zoom, fit,
+  return { paths, outlines, labels, tiles, zoom, fit,
     first: route.length ? screen(route[0]) : null,
     last: route.length > 1 ? screen(route[route.length-1]) : null };
 }

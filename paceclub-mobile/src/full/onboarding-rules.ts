@@ -135,7 +135,7 @@ export const TOUR = [
   {
     title: "Let your progress tell the story.",
     text: "Activities will build your history over time. Eligible verified activities count toward challenges and rankings; pending activities wait for review.",
-    note: "Your Home is ready. Activity recording is the next part of PaceClub.",
+    note: "Start your first walk, run or ride from Home.",
   },
 ] as const;
 export type Progress = {

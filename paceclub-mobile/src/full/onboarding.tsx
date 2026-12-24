@@ -166,7 +166,7 @@ export function Onboarding() {
             <P>{TOUR[p.tutorialIndex].text}</P>
             <P note>
               {p.tutorialIndex === 2
-                ? "Record your first activity from Home. Pending activities remain private until verified."
+                ? "On Home, choose Walk, Run or Ride and tap Start. Review your route before submitting it."
                 : TOUR[p.tutorialIndex].note}
             </P>
             {p.tutorialIndex > 0 && (

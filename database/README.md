@@ -2,8 +2,9 @@
 
 | Your database | Run, in this order |
 | --- | --- |
-| Existing working PaceClub recorder project | `03-full-app.sql`, then `04-territory.sql` |
-| New, empty Supabase project | `01-new-project-schema.sql`, `02-storage-and-oauth.sql`, `03-full-app.sql`, `04-territory.sql` |
+| Project already through migration 04 | `05-open-territory.sql` |
+| Existing working PaceClub recorder project | `03-full-app.sql`, `04-territory.sql`, `05-open-territory.sql` |
+| New, empty Supabase project | `01-new-project-schema.sql`, `02-storage-and-oauth.sql`, `03-full-app.sql`, `04-territory.sql`, `05-open-territory.sql` |
 
 Run each complete file in SQL Editor as the project administrator. Files 01 and 02 are the original bootstrap; do not rerun them over an existing project. Files 03 and 04 add the full feature behavior without dropping existing account/activity tables.
 
@@ -20,6 +21,18 @@ where e.extname='postgis';
 ```
 
 If already installed elsewhere, keep that installation. Adapt `extensions.` type/function references in a copy of 04 and its schema check to the returned schema name. Do not drop the extension or dependent tables. Supabase’s SQL Editor is needed; a public frontend key cannot install extensions.
+
+## Open territory
+
+Migration 05 uses the PostGIS installation from 04, including `ST_ReducePrecision`. If the extension is installed in a different schema, adjust the qualifiers in both files. The migration preserves existing zone claims and the web app’s zone RPCs. A single inactive internal ledger row keeps the new open map separate from historic zones. It has no playable perimeter. An activity with a prior zone decision cannot claim a second time on the open map.
+
+Mobile detects potential loops during ordinary walks and runs. Saving or uploading an activity alone leaves it off the public map. At the finish, a player can confirm a selection of loops. The phone saves the selected sample ranges locally and retries when it is online and the recording has uploaded. A blocked claim needs a manual retry after verification, competitive unlock or server upgrade.
+
+The authenticated `pc_claim_loops` RPC reconstructs each selected boundary from verified GPS samples. Closing edges may intersect between samples or the last point may return within 15 m of an earlier edge. To avoid false captures on sharp turns, the closing gap cannot exceed one fifth of the perimeter. A loop needs at least four samples, 100 m², accuracy within 15 m, plausible speeds, no pause and no gap over 20 seconds. A broken segment does not invalidate a separate valid loop. Ordered ranges can overlap at a previous crossing. Total validation is bounded to 100,000 sample reads per request.
+
+The server unions accepted loops into one decision per activity. Later claims transfer the overlap only. Revoking an activity or reversing a claim replays the remaining decisions. The shared map RPC returns approximate boundaries, owner names and current area. It excludes blocked members, raw samples and start or finish markers. Boundaries may still reveal visited places. A claim is separate from a community post.
+
+From the repository root, run `node --test database/open-territory.test.mjs` after installing the existing implementation and mobile dependencies. It runs migrations 01–05 with synthetic routes in an in-memory PostGIS database. No project credentials are needed.
 
 ## Admin role
 

@@ -2,7 +2,7 @@ import { RemoteReview } from "./moderation";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Trend, WeeklyActivity } from "./charts";
+import { ProgressPanel, Trend, WeeklyActivity } from "./charts";
 import { ActivitySummary, useHistory } from "./dashboard";
 import { checked, db, date, km, rpc, useAction, useData } from "./data";
 import { useAccountData } from "./Context";
@@ -153,10 +153,8 @@ export function Rewards() {
       <Feedback state={a} />
       {q.data && (
         <>
-          <P note>
-            {q.data.dashboard.balances.coins} cosmetic tokens ·{" "}
-            {q.data.dashboard.balances.xp} XP. These tokens have no cash value.
-          </P>
+          <ProgressPanel balances={q.data.dashboard.balances} />
+          <P>Cosmetic tokens have no cash value.</P>
           {q.data.items.map((i) => {
             const owned = q.data!.inventory.find((x) => x.item_id === i.id);
             return (
@@ -296,7 +294,7 @@ export function History() {
   const [selected, setSelected] = useState(review ?? "");
   const q = useHistory(page, 20);
   return (
-    <Frame title="Every route. A little progress." subtitle="Activities you send from your phone appear here. Your route details stay in your account.">
+    <Frame title="Online history" subtitle="Review submitted activities, verification decisions and appeals.">
       <Button secondary onPress={() => router.push("/activities")}>
         Local recordings & pending uploads
       </Button>

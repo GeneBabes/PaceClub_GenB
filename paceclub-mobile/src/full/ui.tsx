@@ -168,14 +168,14 @@ export function LinkButton({
   );
 }
 const eyebrows: Record<string, string> = {
-  home: "YOUR PACE, IN PERSPECTIVE",
+  home: "ON THIS PHONE",
   history: "YOUR MOVEMENT, ALL TOGETHER",
   analytics: "KNOW YOUR PROGRESS",
   community: "SMALL WINS, SHARED",
   clubs: "BETTER TOGETHER",
   chat: "A COMMUNITY IN CONVERSATION",
   play: "FIND YOUR NEXT STEP",
-  territory: "EXPLORE A LITTLE FURTHER",
+  territory: "OPEN MAP",
   rewards: "A LITTLE MORE YOU",
   notifications: "STAY IN THE LOOP",
   profile: "ACCOUNT",

@@ -1,16 +1,15 @@
 import { useState } from "react";
 import { Alert, Linking, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Link, useCanGoBack } from "expo-router";
-import type { ActivityType, LocalActivity } from "../activity/model";
+import type { LocalActivity } from "../activity/model";
 import { Icon } from "../components/Icon";
-import { colors, useTheme } from "../components/theme";
-import { AccountRequired, Button, RouteTrace, Screen, ui } from "../components/ActivityUI";
+import { useTheme } from "../components/theme";
+import { AccountRequired, Button, Screen, ui } from "../components/ActivityUI";
+import { LiveTrail } from "../components/TerritoryTrail";
 import { AutoPauseOption, RecordingStats, SplitProgress } from "../components/RecordingStats";
 import { RecorderControls } from "../components/RecorderControls";
 import { SafetyPrompt } from "../full/safety";
-import { Choices } from "../full/ui";
-import { useData, checked, db, rpc } from "../full/data";
-import type { Club, Challenge } from "../full/types";
+import { RecorderMessage, StartPanel } from "../components/StartPanel";
 import { useAuth } from "../providers/AuthProvider";
 import { useRecorder } from "../providers/RecorderProvider";
 
@@ -19,24 +18,11 @@ function RecorderLinks() {
   return (
     <View>
       <Link href="/activities" style={ui.link}>Saved activities & uploads</Link>
-      {!canGoBack && <Link href="/hub/home" replace style={ui.link}>Back to overview</Link>}
+      {!canGoBack && <Link href="/hub/home" replace style={ui.link}>Back to Home</Link>}
       <Pressable accessibilityRole="button" onPress={() => void Linking.openSettings()}>
         <Text style={ui.link}>Open phone settings</Text>
       </Pressable>
     </View>
-  );
-}
-
-function RecorderMessage() {
-  const r = useRecorder();
-  return (
-    <>
-      {!r.ready && !r.fatal && <Text style={ui.text}>Loading saved activities…</Text>}
-      {!!r.message && (
-        <Text accessibilityLiveRegion="polite" style={[ui.note, ui.error]}>{r.message}</Text>
-      )}
-      {r.fatal && <Button secondary onPress={r.reload}>Reload saved activity</Button>}
-    </>
   );
 }
 
@@ -60,7 +46,7 @@ function LiveRecorder({ activity: a }: { activity: LocalActivity }) {
         <Text style={[ui.note, ui.error]}>Screen-only recording. Keep PaceClub open and your screen on.</Text>
       )}
       {r.points.length ? (
-        <RouteTrace live height={mapHeight} points={r.points} />
+        <LiveTrail activity={a} height={mapHeight} points={r.points} />
       ) : (
         <View style={[ui.card, { minHeight: mapHeight, justifyContent: "center", alignItems: "center" }]}>
           <View style={{ padding: 18, backgroundColor: tint, borderRadius: 40 }}>
@@ -78,6 +64,7 @@ function LiveRecorder({ activity: a }: { activity: LocalActivity }) {
         {!paused && a.tracking === "background" && (
           <Text style={ui.caption}>
             GPS stays on with the screen locked. Leave PaceClub in Recents. Pause or finish to stop GPS.
+            {Platform.OS === "android" && " Allow notifications to see when GPS is recording."}
           </Text>
         )}
         <Text style={ui.caption}>
@@ -100,116 +87,10 @@ function LiveRecorder({ activity: a }: { activity: LocalActivity }) {
 }
 
 function StartScreen() {
-  const { session } = useAuth();
-  const recorder = useRecorder();
-  const disabled = recorder.busy || !recorder.ready || recorder.fatal;
-  const [autoPause, setAutoPause] = useState(false);
-  const { primary, accent } = useTheme();
-  const [club, setClub] = useState(""),
-    [challenge, setChallenge] = useState("");
-  const choices = useData("record-options", async () => ({
-    clubs: (await rpc<Club[]>("pc_club_directory")).filter((c) => c.my_role),
-    challenges: checked(
-      await db
-        .from("challenges")
-        .select("*")
-        .eq("status", "open")
-        .gt("ends_at", new Date().toISOString()),
-    ) as Challenge[],
-    joined: checked(
-      await db
-        .from("challenge_participants")
-        .select("challenge_id")
-        .eq("user_id", session!.user.id),
-    ) as { challenge_id: string }[],
-  }));
-  const [type, setType] = useState<ActivityType>("walk");
   return (
     <Screen recorder>
-      <Text style={[ui.eyebrow, { color: accent }]}>ONE STEP AT A TIME</Text>
-      <Text style={ui.title}>Let’s get moving.</Text>
       <RecorderMessage />
-      <View style={ui.card}>
-        <Text style={ui.heading}>Choose your activity</Text>
-        <View style={ui.row}>
-          {(["walk", "run", "ride"] as const).map((value) => (
-            <Pressable
-              key={value}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: type === value, disabled }}
-              disabled={disabled}
-              onPress={() => {
-                setType(value);
-                setChallenge("");
-              }}
-              style={({ pressed }) => [
-                ui.button,
-                { flexGrow: 1, flexBasis: 68, gap: 7, paddingHorizontal: 6 },
-                type === value ? { backgroundColor: primary } : ui.secondary,
-                disabled && ui.disabled,
-                pressed && ui.pressed,
-              ]}
-            >
-              <Icon name={value} color={type === value ? colors.dark : colors.ink} size={24} />
-              <Text
-                style={[ui.buttonText, type !== value && ui.secondaryText]}
-              >
-                {value[0].toUpperCase() + value.slice(1)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        <Choices
-          label="Credit a club (optional)"
-          value={club}
-          onChange={(v) => {
-            setClub(v);
-            setChallenge("");
-          }}
-          options={[
-            { id: "", label: "Personal" },
-            ...(choices.data?.clubs || []).map((c) => ({
-              id: c.id,
-              label: c.name,
-            })),
-          ]}
-        />
-        <Choices
-          label="Joined challenge (optional)"
-          value={challenge}
-          onChange={setChallenge}
-          options={[
-            { id: "", label: "No challenge" },
-            ...(choices.data?.challenges || [])
-              .filter(
-                (c) =>
-                  c.activity_type === type &&
-                  (!c.club_id || c.club_id === club) &&
-                  choices.data?.joined.some((j) => j.challenge_id === c.id),
-              )
-              .map((c) => ({ id: c.id, label: c.title })),
-          ]}
-        />
-        {!!choices.error && (
-          <Text style={ui.note}>
-            {choices.error} You can still record a personal activity offline.
-          </Text>
-        )}
-        <AutoPauseOption value={autoPause} disabled={disabled} onChange={setAutoPause} />
-        <Text style={ui.caption}>
-          {Platform.OS === "ios"
-            ? "Choose Always for location access to record with the screen locked. GPS is used only during an activity you start."
-            : "GPS starts with your activity and continues with the screen off. Allow notifications to see when recording is active."}
-        </Text>
-        <Button
-          disabled={disabled}
-          style={{ minHeight: 56 }}
-          onPress={() => void recorder.start(type, {
-            autoPause, clubId: club || null, challengeId: challenge || null,
-          })}>
-          {recorder.busy ? "Starting…" : `Start ${type}`}
-        </Button>
-      </View>
+      <StartPanel />
       <RecorderLinks />
     </Screen>
   );

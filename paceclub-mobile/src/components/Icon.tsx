@@ -2,6 +2,7 @@ import Svg, { Path } from "react-native-svg";
 import { colors } from "./theme";
 
 const paths = {
+  refresh: "M20 10a8 8 0 1 0 -2 7M20 4v6h-6",
   plus: "M12 4v16M4 12h16",
   search: "M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M16 16l6 6",
   send: "M2 3l20 9-20 9 3-9ZM5 12h16",

@@ -35,6 +35,8 @@ import { useMotion } from "../activity/motion";
 import { removeSavedPhoto, saveActivityDetails, type DetailsDraft } from "../activity/details";
 import { localStore } from "../activity/store";
 import { uploadActivity } from "../activity/sync";
+import { queueClaim, sendClaim } from "../activity/claims";
+import type { LoopRange } from "../activity/loops";
 import { useAuth } from "./AuthProvider";
 
 function Awake() {
@@ -54,13 +56,14 @@ type Recorder = {
   toggleAutoPause: (enabled: boolean) => Promise<void>;
   fatal: boolean;
   saveSafety: (event: SafetyEvent) => Promise<void>;
-  start: (type: ActivityType, options?: RecordingOptions) => Promise<void>;
+  start: (type: ActivityType, options?: RecordingOptions) => Promise<string | undefined>;
   pause: (reason?: string) => Promise<void>;
   resume: () => Promise<void>;
   finish: () => Promise<string | undefined>;
   discard: (id: string) => Promise<boolean | undefined>;
   saveDetails: (id: string, draft: DetailsDraft) => Promise<void>;
   submit: (id: string) => Promise<void>;
+  claim: (id: string, ranges: LoopRange[]) => Promise<void>;
   retry: () => Promise<void>;
   reload: () => void;
 };
@@ -246,7 +249,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
   );
   const begin = useCallback(
     async (type?: ActivityType, options: RecordingOptions = {}) => {
-      await withAction(async () => {
+      return withAction(async () => {
         const id = owner.current;
         if (!id || !ready || fatal)
           throw new Error("Sign in and load your saved activities first.");
@@ -260,7 +263,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
             "Location permission is needed to record a route. Enable it in your phone settings.",
           );
         const mode = await trackingMode();
-        await runRecorder(async () => {
+        return runRecorder(async () => {
           if (!foreground.current || owner.current !== id)
             throw new Error("Return to PaceClub and try again.");
           const a = current.current;
@@ -288,6 +291,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
             if (mode === "foreground" && !foreground.current) {
               void pause("Screen-only recording paused. Tap Resume to continue.");
             }
+            return next.id;
           } catch (error) {
             const paused = await localStore.change(next, saved => ({
               activity: pauseActivity(saved, saved.updatedAt, "GPS could not start. Tap Resume to retry."),
@@ -401,6 +405,29 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
             await localStore.syncState(id, a.id, "queued", errorText(e));
           }
         }
+        // A pending claim must never make a successful activity upload retry.
+        // Re-read after markUploaded so only a durable opt-in can publish land.
+        if (list.some(a => a.territory?.status === "queued")) {
+          for (const a of await localStore.list(id)) {
+            if (owner.current !== id || !foreground.current) break;
+            if (a.sync !== "synced" || a.territory?.status !== "queued") continue;
+            const key = "claim:" + a.id;
+            const retry = retryTimes.current.get(key);
+            if (!force && retry && retry.at > Date.now()) continue;
+            try {
+              const result = await sendClaim(supabase, a);
+              await localStore.change(a, saved => ({
+                activity: saved.territory?.status === "queued" ? { ...saved, territory: result } : saved,
+              }));
+              retryTimes.current.delete(key);
+            } catch {
+              const failures = (retry?.failures ?? 0) + 1;
+              retryTimes.current.set(key, {
+                failures, at: Date.now() + Math.min(300_000, 15_000 * 2 ** Math.min(failures, 5)),
+              });
+            }
+          }
+        }
         await refreshList(id);
       } catch (e) {
         if (owner.current === id) setMessage(`Upload paused: ${errorText(e)}`);
@@ -439,6 +466,19 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
       });
     },
     [withAction, refreshList, syncNow],
+  );
+  const claim = useCallback(
+    async (id: string, ranges: LoopRange[]) => {
+      await withAction(async () => {
+        if (!userId || owner.current !== userId) throw Error("Sign in to the recording account.");
+        const result = await localStore.change({ id, userId }, saved => ({
+          activity: queueClaim(saved, ranges),
+        }));
+        if (!result) throw Error("Saved activity not found.");
+        await refreshList(userId);
+        void syncNow(true);
+      });
+    }, [withAction, refreshList, syncNow, userId],
   );
   const saveSafety = useCallback(
     async (event: SafetyEvent) => {
@@ -481,11 +521,12 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
         fatal,
         saveSafety,
         start: (type, options) => begin(type, options),
-        resume: () => begin(),
+        resume: async () => { await begin(); },
         pause,
         finish,
         discard,
         submit,
+        claim,
         retry: () => syncNow(true),
         reload: () => setReloadIndex((n) => n + 1),
       }}

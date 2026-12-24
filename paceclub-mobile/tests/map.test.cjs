@@ -31,6 +31,7 @@ test("routes, polygon holes and street tiles share the same projection", () => {
   assert.equal(map.outlines[0].split(" Z").length, 3);
   assert.ok(map.outlines[0].startsWith(map.paths[0]));
   assert.equal(map.last, null);
+  assert.ok(map.labels[0].x > map.first.x && map.labels[0].y < map.first.y);
   assert.ok(map.tiles.some(t => t.left === map.first.x && t.top === map.first.y));
   const moved = routeGeometry(points, 320, 280, areas, { zoom: 1, x: 30, y: -10 });
   assert.equal(moved.zoom, map.zoom + 1);

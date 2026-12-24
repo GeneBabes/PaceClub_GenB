@@ -97,11 +97,11 @@ function AccountScreen() {
         <View style={styles.hero}>
           <Text style={ui.eyebrow}>A LITTLE MOVEMENT. A LITTLE MORE YOU.</Text>
           <Text accessibilityRole="header" style={[ui.title, styles.title, { fontSize: Math.min(50, width * 0.112) }]}>
-            Your pace.{"\n"}Your community.
+            Your pace.{"\n"}Your route.
           </Text>
-          <Text style={[ui.text, styles.intro]}>Sign in, find your clan, and make it yours.</Text>
+          <Text style={[ui.text, styles.intro]}>Record walks, runs and rides on your phone. Review your route before you share.</Text>
           <View style={styles.principles}>
-            {["Move at your pace", "Find your people", "Celebrate progress"].map(label => (
+            {["Record offline", "Save your route", "Share by choice"].map(label => (
               <Text key={label} style={styles.tag}>{label}</Text>
             ))}
           </View>

@@ -27,7 +27,7 @@ export default function Layout() {
             />
             <Stack.Screen
               name="activities"
-              options={{ title: "Saved on this phone" }}
+              options={{ title: "Saved & uploads" }}
             />
             <Stack.Screen
               name="activity/[id]"

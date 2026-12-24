@@ -48,6 +48,20 @@ export default function Hub() {
     );
   }, [userId]);
   if (auth.ready && !auth.session) return <Redirect href="/" />;
+  if (section === "home" && auth.ready && auth.session && !account.data)
+    return (
+      <Frame title="Your activities">
+        <P>{account.error
+          ? "Couldn’t load your online profile. You can still record and review activities on this phone."
+          : "Loading your profile. Your recorder and saved activities are available now."}</P>
+        <Button onPress={() => router.push("/record")}>Open recorder</Button>
+        <Button secondary onPress={() => router.push("/activities")}>Saved activities & uploads</Button>
+        {!!account.error && <>
+          <Button secondary onPress={account.reload}>Retry connection</Button>
+          <Button secondary onPress={() => router.push("/account")}>Account & sign out</Button>
+        </>}
+      </Frame>
+    );
   if (!account.data)
     return (
       <Frame title="Welcome back.">

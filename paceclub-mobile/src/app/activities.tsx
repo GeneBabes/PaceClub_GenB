@@ -1,82 +1,73 @@
-import { Link } from "expo-router";
-import { Text, View } from "react-native";
-import { Icon } from "../components/Icon";
-import { useTheme } from "../components/theme";
-import { activeMs, duration } from "../activity/model";
-import { activityTitle } from "../activity/summary";
+import { useState } from "react";
+import { Link, router, useLocalSearchParams } from "expo-router";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { activityFilter, activityFilters, deviceRecordings } from "../activity/device";
+import { AccountRequired, Button, Screen, ui } from "../components/ActivityUI";
+import { SavedRecording } from "../components/SavedRecording";
+import { RecorderMessage } from "../components/StartPanel";
+import { colors, useTheme } from "../components/theme";
 import { useAuth } from "../providers/AuthProvider";
 import { useRecorder } from "../providers/RecorderProvider";
-import {
-  AccountRequired,
-  activityLabel,
-  Button,
-  Screen,
-  ui,
-} from "../components/ActivityUI";
+
+const empty = {
+  All: "Finished recordings on this phone will appear here.",
+  Drafts: "No drafts to review.",
+  Queued: "No uploads or claims waiting.",
+  Submitted: "Activities you submit from this phone will appear here.",
+};
 
 export default function ActivitiesScreen() {
-  const { accent } = useTheme();
+  const { accent, tint } = useTheme();
   const { session, ready } = useAuth();
   const r = useRecorder();
+  const params = useLocalSearchParams<{ filter?: string }>();
+  const [filter, setFilter] = useState(() => activityFilter(params.filter));
   if (!ready) return <Screen><Text style={ui.text}>Loading your account…</Text></Screen>;
   if (!session) return <AccountRequired />;
+  const groups = deviceRecordings(r.activities);
   return (
-    <Screen>
-      <Text style={[ui.eyebrow, { color: accent }]}>ON THIS PHONE</Text>
-      <Text style={ui.title}>Every step counts.</Text>
-      <Text style={ui.text}>
-        Activities saved on this phone for your account. Queued uploads retry
-        while PaceClub is open and you’re online.
-      </Text>
-      {!r.ready && <Text style={ui.text}>Loading…</Text>}
-      {!!r.message && <Text style={[ui.note, ui.error]}>{r.message}</Text>}
-      {r.fatal && (
-        <Button secondary onPress={r.reload}>
-          Reload saved activity
-        </Button>
-      )}
-      {r.ready && !r.activities.length && (
-        <View style={ui.card}>
-          <Text style={ui.heading}>Your first route is waiting.</Text>
-          <Link href="/record" style={ui.link}>
-            Record an activity
-          </Link>
-        </View>
-      )}
-      {r.activities.map((a) => (
-        <View key={a.id} style={ui.card}>
+    <Screen scroll={false}>
+      <FlatList data={groups[filter]} contentContainerStyle={ui.content}
+        keyExtractor={a => a.id} renderItem={({ item }) => <SavedRecording activity={item} />}
+        ListHeaderComponent={<View style={{ gap: 14 }}>
+          <Text style={[ui.eyebrow, { color: accent }]}>ON THIS PHONE</Text>
           <View style={ui.between}>
-            <Icon name={a.type} color={accent} size={24} />
-            <Text style={ui.badge}>{activityLabel(a)}</Text>
+            <Text style={ui.title}>Recordings</Text>
+            <Button secondary onPress={() => router.navigate("/record")}>{r.activity ? "Recorder" : "Record"}</Button>
           </View>
-          <Text style={ui.heading} numberOfLines={2}>
-            {activityTitle(a)} ·{" "}
-            {(a.distanceM / 1000).toFixed(2)} km
-          </Text>
-          <Text style={ui.text}>
-            {new Date(a.startedAt).toLocaleString()} ·{" "}
-            {duration(activeMs(a, a.updatedAt) / 1000)}
-          </Text>
-          <Link
-            href={
-              a.phase === "finished"
-                ? { pathname: "/activity/[id]", params: { id: a.id } }
-                : "/record"
-            }
-            style={ui.link}
-          >
-            {a.phase === "finished" ? "Review activity" : "Return to recorder"}
-          </Link>
-        </View>
-      ))}
-      {r.activities.some((a) => a.sync === "queued") && (
-        <Button disabled={r.syncing} onPress={() => void r.retry()}>
-          {r.syncing ? "Uploading…" : "Retry queued uploads"}
-        </Button>
-      )}
-      <Link href="/record" style={ui.link}>
-        Record another activity
-      </Link>
+          <RecorderMessage />
+          <View style={{ flexDirection: "row", gap: 6 }}>
+            {activityFilters.map(key => (
+              <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: filter === key }}
+                accessibilityLabel={key + ", " + groups[key].length}
+                onPress={() => setFilter(key)}
+                style={[styles.tab, filter === key && { backgroundColor: tint, borderColor: accent }]}>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.count, filter === key && { color: accent }]}>
+                  {groups[key].length}
+                </Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[ui.caption, filter === key && { color: accent }]}>{key}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {!!groups.Queued.length && (filter === "All" || filter === "Queued") && (
+            <View style={ui.card}>
+              <Text style={ui.label}>Waiting to sync · {groups.Queued.length}</Text>
+              <Text style={ui.text}>Uploads and territory claims retry when PaceClub is open and online.</Text>
+              <Button disabled={r.syncing} onPress={() => void r.retry()}>
+                {r.syncing ? "Syncing…" : "Retry now"}
+              </Button>
+            </View>
+          )}
+        </View>}
+        ListEmptyComponent={r.ready ? <Text style={ui.text}>{empty[filter]}</Text> : undefined}
+        ListFooterComponent={<Link href="/hub/history" style={ui.link}>Online history & verification</Link>} />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  count: { ...ui.label, fontSize: 17, fontVariant: ["tabular-nums"] },
+  tab: { flex: 1, minHeight: 60, paddingHorizontal: 3, paddingVertical: 7, borderRadius: 14,
+    alignItems: "center", justifyContent: "center", gap: 2,
+    borderWidth: 1, borderColor: colors.border, backgroundColor: colors.light },
+});

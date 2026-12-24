@@ -78,6 +78,24 @@ const { saveActivityDetails, savedPhoto, removeSavedPhoto } = require("../src/ac
 Module._load = original;
 test.after(() => db.close());
 
+test("opted-in loops survive an offline upload, reread and private edits without crossing accounts", async () => {
+  const { queueClaim } = require("../src/activity/claims.ts");
+  const a = {
+    ...m.finishActivity(m.createActivity("loops", "walker", "run", 10000), 90000),
+    activeMs: 80000, pointCount: 9, distanceM: 320,
+  };
+  await localStore.save(a);
+  await localStore.change(a, saved => ({ activity: queueClaim(saved, [[4, 8]]) }));
+  await localStore.syncState(a.userId, a.id, "queued", "offline");
+  await saveActivityDetails(a, { title: "Private", description: "" });
+  assert.equal(await localStore.change({ id: a.id, userId: "other" }, () => assert.fail()), null);
+  await localStore.markUploaded(a.userId, a.id, "[]");
+  const [saved] = await localStore.list(a.userId);
+  assert.equal(saved.sync, "synced");
+  assert.equal(saved.details.title, "Private");
+  assert.deepEqual(saved.territory, { status: "queued", ranges: [[4, 8]] });
+});
+
 test("private details persist across edits, gallery cache eviction, and upload status changes", async () => {
   const a = m.finishActivity(m.createActivity("journal", "owner", "walk", 100000), 110000);
   await localStore.save(a);

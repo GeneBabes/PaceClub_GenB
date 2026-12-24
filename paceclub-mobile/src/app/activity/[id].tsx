@@ -5,7 +5,8 @@ import { submissionProblem, type LocalActivity, type Point } from "../../activit
 import { localStore } from "../../activity/store";
 import { ActivityDetailsCard } from "../../components/ActivityDetails";
 import { AccountRequired, Button, Screen, ui } from "../../components/ActivityUI";
-import { FinishRoute, FinishSummary } from "../../components/FinishSummary";
+import { FinishSummary } from "../../components/FinishSummary";
+import { TrailReview } from "../../components/TerritoryTrail";
 import { KilometreSplits } from "../../components/RecordingStats";
 import { ActivityVerification } from "../../full/ActivityVerification";
 import { useAuth } from "../../providers/AuthProvider";
@@ -87,7 +88,7 @@ function Summary({ activity: a }: { activity: LocalActivity }) {
           <Text style={[ui.note, ui.error]}>{error}</Text>
           <Button secondary onPress={() => { setError(""); setReload(n => n + 1); }}>Retry route</Button>
         </>
-      ) : points ? <FinishRoute points={points} /> : <Text style={ui.text}>Loading route…</Text>}
+      ) : points ? <TrailReview activity={a} points={points} /> : <Text style={ui.text}>Loading route…</Text>}
       <ActivityDetailsCard activity={a} editing={editing} onEdit={setEditing} />
       <KilometreSplits activity={a} />
       {!!r.message && <Text style={[ui.note, ui.error]}>{r.message}</Text>}

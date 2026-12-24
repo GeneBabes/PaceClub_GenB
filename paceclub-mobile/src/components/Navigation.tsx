@@ -9,22 +9,22 @@ import { Backdrop, Brand, colors, useTheme } from "./theme";
 import { Icon, type IconName } from "./Icon";
 
 const groups = [
-  { title: "Your progress", links: [
-    ["home", "Overview", "home"],
-    ["history", "Activities", "run"],
-    ["analytics", "Analytics", "analytics"],
+  { title: "Activities", links: [
+    ["home", "Home", "home"],
     ["record", "Record activity", "record"],
-    ["activities", "Saved on this phone", "phone"],
+    ["activities", "Saved & uploads", "phone"],
+    ["history", "Online history", "clock"],
+    ["territory", "Territory", "pin"],
   ] },
   { title: "Connect", links: [
     ["community", "Community", "community"],
     ["play", "Play", "trophy"],
-    ["territory", "Territory", "pin"],
     ["rewards", "Rewards", "gift"],
   ] },
   { title: "Your space", links: [
     ["notifications", "Notifications", "notifications"],
     ["safety", "Check-ins", "shield"],
+    ["analytics", "Analytics", "analytics"],
     ["moderation", "Moderation", "shield"],
   ] },
 ] as const;
@@ -86,7 +86,7 @@ export function TopBar({ section }: { section?: string }) {
   const clan = CLANS.find(c => c.id === profile.clan_id);
   const active = tabs.some(([id]) => id === section) ? "community" : section;
   const title = groups.flatMap(g => [...g.links]).find(([id]) => id === active)?.[1]
-    ?? (section === "profile" ? "Profile" : "Overview");
+    ?? (section === "profile" ? "Profile" : "Home");
   const close = () => setOpen(false);
   function select(id: string) {
     close();

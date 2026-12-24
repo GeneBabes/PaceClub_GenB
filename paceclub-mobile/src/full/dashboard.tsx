@@ -1,13 +1,18 @@
-import { Link, router } from "expo-router";
+import { useCallback, useRef } from "react";
+import { Link, router, useFocusEffect } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { deviceRecordings, type ActivityFilter } from "../activity/device";
+import { activityTitle } from "../activity/summary";
+import { activityLabel, Button, Screen, ui } from "../components/ActivityUI";
 import { Icon, type IconName } from "../components/Icon";
+import { TopBar } from "../components/Navigation";
+import { SavedRecording } from "../components/SavedRecording";
+import { RecorderMessage, StartPanel } from "../components/StartPanel";
 import { colors, useTheme } from "../components/theme";
+import { useRecorder } from "../providers/RecorderProvider";
 import { useAccountData } from "./Context";
-import { recentDistances } from "./chart-data";
-import { ProgressPanel, Trend } from "./charts";
-import { checked, date, db, km, rpc, useData } from "./data";
-import type { Dashboard, RemoteActivity } from "./types";
-import { Button, Card, Feedback, Frame, H, LinkButton, P, ui } from "./ui";
+import { checked, date, db, km, useData } from "./data";
+import type { RemoteActivity } from "./types";
 
 const activityNames = { walk: "Walking", run: "Running", ride: "Cycling" };
 const statusNames: Record<string, string> = {
@@ -60,107 +65,89 @@ export function ActivitySummary({ activity: a }: { activity: RemoteActivity }) {
   );
 }
 
-function Stats({ totals }: { totals: Dashboard["totals"] }) {
-  const minutes = Math.round(Number(totals.moving_seconds) / 60);
-  const stats = [
-    { label: "Verified distance", note: "Across verified activities", value: km(totals.distance_m),
-      icon: "pin" as const },
-    { label: "Active time", note: "Time spent moving", value: `${Math.floor(minutes / 60)}h ${minutes % 60}m`,
-      icon: "clock" as const, color: "#ffd49c", background: "#ffac451a" },
-    { label: "Activities", note: "Verified and counting", value: Number(totals.activities).toLocaleString(),
-      icon: "run" as const, color: "#c7baff", background: "#ab84ff1c" },
-  ];
-  return (
-    <View style={{ gap: 10 }}>
-      {stats.map(stat => (
-        <View key={stat.label} style={[ui.card, ui.row, styles.stat]}>
-          <Tile icon={stat.icon} color={stat.color} background={stat.background} />
-          <View style={styles.description}>
-            <Text style={ui.label}>{stat.label}</Text>
-            <Text style={ui.caption}>{stat.note}</Text>
-          </View>
-          <Text style={[ui.number, styles.value]}>{stat.value}</Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function RecentActivities() {
-  const q = useHistory(0, 5);
-  const { accent } = useTheme();
-  return (
-    <Card>
-      <View style={ui.between}>
-        <View style={{ gap: 5 }}>
-          <Text style={[ui.eyebrow, { color: accent }]}>ONE STEP AT A TIME</Text>
-          <H>Recent activity</H>
-        </View>
-        <Link href="/hub/history" style={[ui.link, { color: accent }]}>View all →</Link>
-      </View>
-      <Feedback state={q} />
-      {q.data?.length === 0 && (
-        <>
-          <Tile icon="walk" />
-          <Text style={ui.label}>Your first step belongs here.</Text>
-          <P>Record a walk, run, or ride. Once uploaded, it will appear here.</P>
-        </>
-      )}
-      {q.data?.map(activity => (
-        <Pressable key={activity.id} accessibilityRole="button"
-          style={({ pressed }) => [styles.recent, pressed && ui.pressed]}
-          onPress={() => router.push({
-            pathname: "/hub/[section]", params: { section: "history", review: activity.id },
-          })}>
-          <ActivitySummary activity={activity} />
-        </Pressable>
-      ))}
-    </Card>
-  );
-}
+const shortcuts = [
+  ["territory", "Territory", "flag"],
+  ["play", "Challenges", "trophy"],
+  ["community", "Community", "community"],
+] as const;
 
 export function Home() {
   const account = useAccountData();
+  const r = useRecorder();
   const { accent } = useTheme();
-  const q = useData("dashboard", () => rpc<Dashboard>("pc_dashboard"), ["activities", "reward_ledger"]);
+  const focused = useRef(false);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    return () => { focused.current = false; };
+  }, []));
   const name = account.data?.profile.display_name.trim().split(/\s+/)[0] || "Athlete";
+  const groups = deviceRecordings(r.activities);
+  const queued = groups.Queued.length;
+  const drafts = groups.Drafts.length;
+  function openSaved(filter: ActivityFilter) {
+    router.push({ pathname: "/activities", params: { filter } });
+  }
   return (
-    <Frame title={`Good to see you, ${name}.`} subtitle="Every little bit of movement adds up.">
-      <Button onPress={() => router.push("/record")}>Record a walk, run, or ride ↗</Button>
-      <Feedback state={q} />
-      {q.data && (
-        <>
-          <Stats totals={q.data.totals} />
-          <Card>
-            <View style={ui.between}>
-              <Text style={[ui.eyebrow, { color: accent }]}>THE BIGGER PICTURE</Text>
-              <Link href="/hub/analytics" style={[ui.link, { color: accent }]}>View analytics ↗</Link>
+    <Screen full recorder header={<TopBar section="home" />}>
+      <View style={{ gap: 5 }}>
+        <Text style={[ui.eyebrow, { color: accent }]}>{r.activity ? "CURRENT ACTIVITY" : "GPS RECORDER"}</Text>
+        <Text accessibilityRole="header" style={ui.title} adjustsFontSizeToFit numberOfLines={1}>
+          {r.activity ? activityTitle(r.activity) : "Ready, " + name + "?"}
+        </Text>
+      </View>
+      <RecorderMessage />
+      {r.activity ? (
+        <View style={ui.card}>
+          <View style={ui.row}>
+            <Tile icon={r.activity.type} />
+            <View style={styles.description}>
+              <Text style={ui.label}>{activityLabel(r.activity)} · {km(r.activity.distanceM)}</Text>
+              <Text style={ui.caption}>Started {date(new Date(r.activity.startedAt).toISOString())}</Text>
             </View>
-            <H>Your weeks in motion</H>
-            <Trend unit="verified km" points={recentDistances(q.data.weeks)} />
-          </Card>
-          <ProgressPanel balances={q.data.balances} />
-        </>
+          </View>
+          <Button onPress={() => router.navigate("/record")}>Return to recorder</Button>
+        </View>
+      ) : (
+        <StartPanel onStarted={() => { if (focused.current) router.navigate("/record"); }} />
       )}
-      <RecentActivities />
-      <Card>
-        <H>On this phone</H>
-        <P>Your GPS route stays private. Choose what to share after verification.</P>
-        <Button secondary onPress={() => router.push("/activities")}>Saved activities & uploads</Button>
-      </Card>
-      {q.data && (
-        <Card>
-          <P>{q.data.competitive_ready
-            ? "Competitive play is unlocked."
-            : "Ranked play unlocks after the tutorial and three verified GPS activities across two Philippine dates."}</P>
-          <LinkButton section="play" label="Find your next goal" />
-          <LinkButton section="community" label="See your community" />
-        </Card>
+      {(!!queued || !!drafts) && (
+        <View style={styles.queue}>
+          {!!drafts && <Pressable accessibilityRole="button" onPress={() => openSaved("Drafts")}
+            style={({ pressed }) => [styles.action, pressed && ui.pressed]}>
+            <Icon name="phone" color={accent} size={20} />
+            <Text style={[ui.label, styles.flex]}>{drafts} {drafts === 1 ? "draft" : "drafts"} to review</Text>
+            <Icon name="chevron" color={accent} size={16} />
+          </Pressable>}
+          {!!queued && <Pressable accessibilityRole="button" onPress={() => openSaved("Queued")}
+            style={({ pressed }) => [styles.action, pressed && ui.pressed]}>
+            <Icon name="refresh" color={colors.warning} size={20} />
+            <Text style={[ui.label, styles.flex]}>{r.syncing ? "Syncing" : "Waiting to sync"} · {queued}</Text>
+            <Icon name="chevron" color={colors.warning} size={16} />
+          </Pressable>}
+        </View>
       )}
-      {["admin", "moderator"].includes(account.data?.role || "") && (
-        <LinkButton section="moderation" label="Moderation desk" />
-      )}
-    </Frame>
+      <View style={styles.shortcuts}>
+        {shortcuts.map(([section, label, icon]) => (
+          <Pressable key={section} accessibilityRole="button"
+            onPress={() => router.push({ pathname: "/hub/[section]", params: { section } })}
+            style={({ pressed }) => [styles.shortcut, pressed && ui.pressed]}>
+            <Icon name={icon} color={accent} size={21} />
+            <Text style={ui.label} adjustsFontSizeToFit numberOfLines={1}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View>
+        <View style={ui.between}>
+          <Text style={ui.heading}>Recent recordings</Text>
+          <Link href="/activities" style={[ui.link, { color: accent }]}>View all</Link>
+        </View>
+        {groups.All.slice(0, 3).map(a => <SavedRecording key={a.id} activity={a} />)}
+        {r.ready && !groups.All.length && (
+          <Text style={ui.text}>Finish an activity to review its route and splits here before you submit.</Text>
+        )}
+        <Link href="/hub/history" style={[ui.link, { color: accent }]}>Online history & verification</Link>
+      </View>
+    </Screen>
   );
 }
 
@@ -169,10 +156,13 @@ const styles = StyleSheet.create({
     width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center",
     borderColor: colors.border, borderWidth: 1,
   },
-  stat: { padding: 15 },
-  value: { fontSize: 27, letterSpacing: -0.8, marginLeft: "auto", maxWidth: "100%" },
+  flex: { flex: 1 },
+  shortcuts: { flexDirection: "row", gap: 8 },
+  shortcut: { flex: 1, paddingHorizontal: 5, paddingVertical: 14, gap: 8, alignItems: "center",
+    backgroundColor: colors.light, borderRadius: 15, borderWidth: 1, borderColor: colors.border },
+  queue: { backgroundColor: colors.glass, borderColor: colors.border, borderWidth: 1, borderRadius: 15, paddingVertical: 3 },
+  action: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 15 },
   description: { flexGrow: 1, flexBasis: 100, gap: 3 },
-  recent: { paddingTop: 14, borderTopWidth: 1, borderColor: colors.border },
   result: { alignItems: "flex-end", gap: 4, marginLeft: "auto" },
   status: { alignSelf: "flex-end", fontSize: 11 },
   verified: { color: colors.success, backgroundColor: "#45dd8c1a" },

@@ -1,15 +1,16 @@
 import { memo, useMemo, useState } from "react";
 import { Animated, Image, Linking, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Circle, G, Path, Text as Label } from "react-native-svg";
 import { colors, useTheme } from "./theme";
 import { Icon } from "./Icon";
 import { routeGeometry } from "../activity/route";
 import type { Point } from "../activity/model";
+import { landSize, type TrailLoop } from "../activity/loops";
 import type { Territory, Zone } from "../full/types";
 
 export type ZoneLayers = {
-  zone: Zone;
-  land: Territory[];
+  zone?: Zone;
+  land: Pick<Territory, "id" | "owner_id" | "boundary_geojson" | "area_m2">[];
   board: { owner_id: string; display_name: string }[];
   userId: string;
 };
@@ -17,7 +18,8 @@ const initial = { zoom: 0, x: 0, y: 0 };
 const empty: Point[] = [];
 const headers = { "User-Agent": "PaceClub/1.0 (com.paceclub.student)" };
 
-export const ActivityMap = memo(function ActivityMap({ points = empty, layers, partial, live, summary, height = 280 }: {
+export const ActivityMap = memo(function ActivityMap({ points = empty, layers, loops, partial, live, summary, height = 280 }: {
+  loops?: (TrailLoop & { number?: number })[];
   points?: Point[]; layers?: ZoneLayers; partial?: boolean; live?: boolean; summary?: boolean; height?: number;
 }) {
   const { accent } = useTheme();
@@ -27,9 +29,12 @@ export const ActivityMap = memo(function ActivityMap({ points = empty, layers, p
   const [label, setLabel] = useState("");
   const [focus, setFocus] = useState<Point | "follow" | undefined>(live ? "follow" : undefined);
   const centre = focus === "follow" ? points[points.length - 1] : focus;
-  const map = useMemo(() => routeGeometry(points, width, height, layers
-    ? [layers.zone.boundary_geojson, ...layers.land.map(l => l.boundary_geojson)] : [], { ...camera, focus: centre }),
-    [points, width, height, layers, camera, centre]);
+  const map = useMemo(() => routeGeometry(points, width, height, [
+    ...(layers?.zone ? [layers.zone.boundary_geojson] : []),
+    ...(layers?.land.map(l => l.boundary_geojson) ?? []),
+    ...(loops?.map(l => l.shape) ?? []),
+  ], { ...camera, focus: centre }), [points, width, height, layers, loops, camera, centre]);
+  const offset = layers?.zone ? 1 : 0;
   const drag = useMemo(() => new Animated.ValueXY(), []);
   const pan = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponderCapture: (_, g) => Math.hypot(g.dx, g.dy) > 8,
@@ -89,18 +94,37 @@ export const ActivityMap = memo(function ActivityMap({ points = empty, layers, p
               onError={() => setFailed(true)} accessible={false}
               style={{ position: "absolute", left: t.left, top: t.top, width: 256, height: 256 }} />
           ))}
-          <Svg width={width} height={height} accessibilityLabel={layers?.zone.name ?? "Recorded GPS route"}>
-            {layers && <Path d={map.outlines[0]} fill="none" stroke="#316942" strokeWidth={3} />}
+          <Svg width={width} height={height} accessibilityLabel={layers?.zone?.name ?? (layers ? "Territory map" : "Recorded GPS route")}>
+            {layers?.zone && <Path d={map.outlines[0]} fill="none" stroke="#316942" strokeWidth={3} />}
             {layers?.land.map((area,i) => {
               const mine = area.owner_id === layers.userId;
-              const color = mine ? "#28703c" : "#bd681d";
-              return <Path key={area.id} d={map.outlines[i+1]} stroke={color} strokeWidth={2}
-                fill={color} fillOpacity={0.23} fillRule="evenodd"
-                onPress={() => setLabel(mine ? "Your area" :
-                  layers.board.find(b => b.owner_id === area.owner_id)?.display_name ?? "Captured area")} />;
+              const color = mine ? "#08765b" : "#b45d08";
+              return <Path key={area.id} d={map.outlines[i+offset]} stroke={color} strokeWidth={2.5}
+                fill={color} fillOpacity={0.32} fillRule="evenodd"
+                onPress={() => setLabel((mine ? "Your land" :
+                  layers.board.find(b => b.owner_id === area.owner_id)?.display_name ?? "Captured area")
+                  + " · " + landSize(area.area_m2))} />;
             })}
+            {loops?.map((l,i) => (
+              <Path key={l.range.join("-")} d={map.outlines[i+offset+(layers?.land.length ?? 0)]}
+                fill="#20b996" fillOpacity={0.38} stroke="#006f56" strokeWidth={2}
+                strokeDasharray="6 4" fillRule="evenodd" pointerEvents="none" />
+            ))}
+            {!!loops && <Path d={map.paths.join(" ")} fill="none" stroke="#ffffff" strokeOpacity={0.85}
+              strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />}
             <Path d={map.paths.join(" ")} fill="none" stroke={live || summary ? "#8e2274" : "#1856c4"} strokeWidth={5}
               strokeLinecap="round" strokeLinejoin="round" pointerEvents="none" />
+            {summary && loops?.map((loop, i) => {
+              const label = map.labels[i + offset + (layers?.land.length ?? 0)];
+              return label && loop.number && (
+                <G key={"label-" + loop.number} pointerEvents="none">
+                  <Circle cx={label.x} cy={label.y} r={13} fill="#075441" stroke="white" strokeWidth={2} />
+                  <Label x={label.x} y={label.y+4} fontSize={12} fontWeight="bold" textAnchor="middle" fill="white">
+                    {String(loop.number)}
+                  </Label>
+                </G>
+              );
+            })}
             {map.first && <Circle cx={map.first.x} cy={map.first.y} r={9} fill="#187340" stroke="white" strokeWidth={2} />}
             {live && latest ? <>
               <Circle cx={latest.x} cy={latest.y} r={18} fill="#8e2274" fillOpacity={0.2} />

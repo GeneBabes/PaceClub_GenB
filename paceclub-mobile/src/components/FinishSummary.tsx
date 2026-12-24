@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 import { duration, pace, type LocalActivity, type Point } from "../activity/model";
+import type { TrailLoop } from "../activity/loops";
 import { speedKmh } from "../activity/metrics";
 import { activityTitle, localRecords } from "../activity/summary";
 import { activityLabel, RouteTrace, ui } from "./ActivityUI";
@@ -72,7 +73,7 @@ function time(timestamp: number) {
   return new Date(timestamp).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 
-export function FinishRoute({ points }: { points: Point[] }) {
+export function FinishRoute({ points, loops }: { points: Point[]; loops?: TrailLoop[] }) {
   const { accent } = useTheme();
   if (!points.length) return <Text style={ui.note}>No GPS points were saved for this route.</Text>;
   return (
@@ -84,7 +85,7 @@ export function FinishRoute({ points }: { points: Point[] }) {
           <Text style={ui.caption}>Private · {points.length} GPS points</Text>
         </View>
       </View>
-      <RouteTrace points={points} summary />
+      <RouteTrace points={points} summary loops={loops} />
       <View style={ui.between}>
         <View style={ui.row}>
           <View style={[styles.marker, { backgroundColor: "#187340" }]} />

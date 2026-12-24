@@ -37,7 +37,12 @@ export function RecorderControls({ locked, setLocked }: {
     [
       { text: "Cancel", style: "cancel" },
       { text: "Finish", onPress: () => void r.finish().then(id => {
-        if (id) router.push({ pathname: "/activity/[id]", params: { id } });
+        if (!id) return;
+        // Back returns to the screen that opened the recorder. On a cold
+        // restore, keep the only screen underneath the summary reachable.
+        const review = { pathname: "/activity/[id]" as const, params: { id } };
+        if (router.canGoBack()) router.replace(review);
+        else router.push(review);
       }) },
     ],
   );
