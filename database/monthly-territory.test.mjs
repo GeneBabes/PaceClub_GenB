@@ -1,8 +1,12 @@
 import { test, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { database, activity, user, scalar, A, B, M } from "../implementation/setup.mjs";
 
+const require = createRequire(import.meta.url);
+require("../paceclub-mobile/tests/register.cjs");
+const { detectLoops } = require("../paceclub-mobile/src/activity/loops.ts");
 const sql = name => readFileSync(new URL(name, import.meta.url), "utf8");
 // PGlite has no cron worker. Capture and run the real job command with a
 // simulated database clock. Production exposes neither a clock nor a reset API.
@@ -47,6 +51,8 @@ before(async () => {
   await time("2024-02-29T15:59:59Z");
   await db.exec(monthly);
   await db.exec(monthly);
+  await db.exec(sql("./07-extend-territory-loop.sql"));
+  await db.exec(sql("./07-extend-territory-loop.sql"));
 });
 beforeEach(async () => {
   await db.exec("begin");
@@ -54,6 +60,52 @@ beforeEach(async () => {
 });
 afterEach(async () => db.exec("rollback"));
 after(async () => db?.close());
+
+async function narrowWalk() {
+  const coords = Array.from({length:31},(_,i)=>[i*6,0])
+    .concat(Array.from({length:30},(_,i)=>[180-i*6,9+Math.sin(i/3)*3]))
+    .map(([x,y])=>[124+x/111195,16+y/111195]);
+  const id = await activity(db,{owner:A,start:Date.UTC(2024,1,15),points:coords.length,coords});
+  const loops=detectLoops("walk",coords.map(([longitude,latitude],sample)=>({
+    sample,segment:0,timestamp:sample*10000,accuracy:5,latitude,longitude,
+  })));
+  const old = await scalar(db,"select pc_claim_loops($1,'[[16,45]]')",[id]);
+  assert.equal(old.status,"accepted");
+  const extend = (range=loops[0].range) => scalar(db,"select pc_extend_loop($1,$2,$3)",[id,...range]);
+  return {id,loops,old,extend};
+}
+
+test("the phone's longer narrow loop replaces a short claim once and respects newer ownership",async () => {
+  const {id,loops,old,extend}=await narrowWalk();
+  const later=await claim(await walk(B,124.0001));
+  assert.equal(later.status,"accepted");
+  await user(db,A);
+  const result=await extend();
+  assert.equal(result.status,"accepted");
+  assert.deepEqual(result.ranges,[loops[0].range]);
+  assert.ok(result.area>2*old.area);
+  assert.ok(Math.abs(result.area-loops[0].area)<12);
+  assert.deepEqual(await extend(),result);
+  assert.equal((await map()).board.find(m=>m.owner_id===B).area_m2,later.area);
+  assert.equal(await scalar(db,"select count(*)::int from territory_claims where activity_id=$1",[id]),1);
+  await assert.rejects(extend([0,59]),/already been extended/);
+});
+
+test("extensions require original ownership, valid samples and a still-open month",async () => {
+  const {extend}=await narrowWalk();
+  for (const [owner,range,error] of [
+    [B,undefined,/unavailable/],[A,[17,59],/original samples/],[A,[0,100],/GPS and closure/],
+  ]) {
+    await user(db,owner);
+    await db.exec("savepoint invalid");
+    await assert.rejects(extend(range),error);
+    await db.exec("rollback to invalid");
+  }
+  await time("2024-03-02T00:00Z");
+  await tick();
+  await user(db,A);
+  await assert.rejects(extend(),/already closed/);
+});
 
 test("upgrade keeps existing land, shows all tiers and schedules exactly one hourly job",async () => {
   const current=await map();

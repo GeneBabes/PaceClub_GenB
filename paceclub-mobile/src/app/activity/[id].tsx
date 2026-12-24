@@ -4,7 +4,9 @@ import { Link, router, useLocalSearchParams } from "expo-router";
 import { submissionProblem, type LocalActivity, type Point } from "../../activity/model";
 import { localStore } from "../../activity/store";
 import { ActivityDetailsCard } from "../../components/ActivityDetails";
-import { AccountRequired, Button, Screen, ui } from "../../components/ActivityUI";
+import { AccountRequired, Button, ui } from "../../components/ActivityUI";
+import { ActivityScreen } from "../../components/Navigation";
+import { Skeleton } from "../../components/Skeleton";
 import { FinishSummary } from "../../components/FinishSummary";
 import { TrailReview } from "../../components/TerritoryTrail";
 import { KilometreSplits } from "../../components/RecordingStats";
@@ -14,34 +16,39 @@ import { useRecorder } from "../../providers/RecorderProvider";
 
 export default function ReviewScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { session } = useAuth();
+  const { session, ready } = useAuth();
   const r = useRecorder();
   const a = r.activities.find(item => item.id === id && item.userId === session?.user.id);
-  if (!session) return <AccountRequired />;
-  if (!r.ready)
+  if (ready && !session) return <AccountRequired />;
+  if (!ready || !r.ready)
     return (
-      <Screen>
-        <Text style={ui.text}>Loading saved activity…</Text>
-        {r.fatal && <Button onPress={r.reload}>Reload</Button>}
-      </Screen>
+      <ActivityScreen section="summary">
+        {r.fatal ? <>
+          <Text style={[ui.note, ui.error]}>{r.message || "Couldn't restore this activity."}</Text>
+          <Button onPress={r.reload}>Reload</Button>
+        </> : <>
+          <Skeleton label="Loading activity summary" />
+          <Skeleton kind="map" label="Loading route" />
+        </>}
+      </ActivityScreen>
     );
   if (!a)
     return (
-      <Screen>
+      <ActivityScreen section="summary">
         <Text style={ui.heading}>Activity not found on this phone.</Text>
         <Link href="/activities" style={ui.link}>
           Back to saved activities
         </Link>
-      </Screen>
+      </ActivityScreen>
     );
   if (a.phase !== "finished")
     return (
-      <Screen>
+      <ActivityScreen section="summary">
         <Text style={ui.heading}>This activity is still in progress.</Text>
         <Link href="/record" style={ui.link}>
           Return to recorder
         </Link>
-      </Screen>
+      </ActivityScreen>
     );
   return <Summary key={a.userId + a.id} activity={a} />;
 }
@@ -81,14 +88,14 @@ function Summary({ activity: a }: { activity: LocalActivity }) {
     );
   }
   return (
-    <Screen>
+    <ActivityScreen section="summary">
       <FinishSummary activity={a} activities={r.activities} />
       {error ? (
         <>
           <Text style={[ui.note, ui.error]}>{error}</Text>
           <Button secondary onPress={() => { setError(""); setReload(n => n + 1); }}>Retry route</Button>
         </>
-      ) : points ? <TrailReview activity={a} points={points} /> : <Text style={ui.text}>Loading route…</Text>}
+      ) : points ? <TrailReview activity={a} points={points} /> : <Skeleton kind="map" label="Loading route" />}
       <ActivityDetailsCard activity={a} editing={editing} onEdit={setEditing} />
       <KilometreSplits activity={a} />
       {!!r.message && <Text style={[ui.note, ui.error]}>{r.message}</Text>}
@@ -131,6 +138,6 @@ function Summary({ activity: a }: { activity: LocalActivity }) {
           <Link href="/record" style={ui.link}>{r.activity ? "Return to recorder" : "Record another activity"}</Link>
         </View>
       )}
-    </Screen>
+    </ActivityScreen>
   );
 }

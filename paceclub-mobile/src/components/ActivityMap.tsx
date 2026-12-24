@@ -1,9 +1,11 @@
-import { memo, useMemo, useState } from "react";
-import { Animated, Image, Linking, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Image, Linking, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import Svg, { Circle, G, Path, Text as Label } from "react-native-svg";
 import { colors, useTheme } from "./theme";
 import { Icon } from "./Icon";
 import { routeGeometry } from "../activity/route";
+import { homeCamera, mapGesture } from "../activity/map-gesture";
+import { MapScroll } from "./MapScroll";
 import type { Point } from "../activity/model";
 import { landSize, type TrailLoop } from "../activity/loops";
 import type { Territory, Zone } from "../full/types";
@@ -14,7 +16,6 @@ export type ZoneLayers = {
   board: { owner_id: string; display_name: string }[];
   userId: string;
 };
-const initial = { zoom: 0, x: 0, y: 0 };
 const empty: Point[] = [];
 const headers = { "User-Agent": "PaceClub/1.0 (com.paceclub.student)" };
 
@@ -24,7 +25,7 @@ export const ActivityMap = memo(function ActivityMap({ points = empty, layers, l
 }) {
   const { accent } = useTheme();
   const [width, setWidth] = useState(320);
-  const [camera, setCamera] = useState(initial);
+  const [camera, setCamera] = useState(homeCamera);
   const [failed, setFailed] = useState(false);
   const [label, setLabel] = useState("");
   const [focus, setFocus] = useState<Point | "follow" | undefined>(live ? "follow" : undefined);
@@ -35,48 +36,74 @@ export const ActivityMap = memo(function ActivityMap({ points = empty, layers, l
     ...(loops?.map(l => l.shape) ?? []),
   ], { ...camera, focus: centre }), [points, width, height, layers, loops, camera, centre]);
   const offset = layers?.zone ? 1 : 0;
-  const drag = useMemo(() => new Animated.ValueXY(), []);
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, g) => Math.hypot(g.dx, g.dy) > 8,
-    onPanResponderMove: (_, g) => drag.setValue({ x: g.dx, y: g.dy }),
-    onPanResponderTerminate: () => drag.setValue(initial),
-    onPanResponderRelease: (_, g) => {
-      drag.setValue(initial);
-      if (centre) setFocus(centre);
-      setCamera(c => ({ ...c, x: c.x + g.dx, y: c.y + g.dy }));
-    },
-  }), [drag, centre]);
-  function zoom(delta: number) {
-    const level = map.zoom + delta;
-    if (level < 0 || level > 19) return;
-    setCamera({ zoom: level - map.fit, x: camera.x * 2 ** delta, y: camera.y * 2 ** delta });
+  const setMapActive = useContext(MapScroll);
+  const gesture = useRef<ReturnType<typeof mapGesture> | null>(null);
+  const frame = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    if (gesture.current) setMapActive(false);
+  }, [setMapActive]);
+  function start(event: GestureResponderEvent) {
+    const { touches } = event.nativeEvent;
+    if (!touches.length) return;
+    gesture.current = mapGesture(camera, map.fit, width, height, touches);
+    setMapActive(true);
+  }
+  function move(event: GestureResponderEvent) {
+    const session = gesture.current;
+    if (!session) return;
+    session.move(event.nativeEvent.touches);
+    if (session.isTap() || frame.current !== null) return;
+    if (focus === "follow") setFocus(centre);
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      setCamera(session.camera());
+    });
+  }
+  function finish(event?: GestureResponderEvent) {
+    const session = gesture.current;
+    gesture.current = null;
+    setMapActive(false);
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+    if (!session) return;
+    setCamera(session.camera());
+    if (session.isTap() && event && layers) {
+      const { locationX, locationY } = event.nativeEvent;
+      const area = layers.land[map.areaAt(locationX, locationY) - offset];
+      const owner = area?.owner_id === layers.userId ? "Your land" :
+        layers.board.find(b => b.owner_id === area?.owner_id)?.display_name ?? "Captured area";
+      setLabel(area ? owner + " · " + landSize(area.area_m2) : "");
+    }
+  }
+  function reset() {
+    setFocus(undefined);
+    setCamera(homeCamera);
+    setLabel("");
   }
   const end = partial ? "last displayed point" : "finish";
   const latest = map.last ?? map.first;
   const controls = (
-    <View style={[styles.toolbar, live && styles.floating]}>
-      {["−", "+", "Fit"].map((title,i) => (
-        <Pressable key={title} accessibilityRole="button" accessibilityLabel={["Zoom out","Zoom in","Fit map"][i]}
-          onPress={() => {
-            if (i === 2) { setFocus(undefined); setCamera(initial); }
-            else zoom(i ? 1 : -1);
-          }}
-          style={({ pressed }) => [styles.control, live && styles.onMap, pressed && { backgroundColor: colors.surface }]}>
-          <Text style={{ fontWeight: "700", color: colors.ink, fontSize: i === 2 ? 13 : 18 }}>{title}</Text>
+    <View style={styles.floating} pointerEvents="box-none">
+      {(camera !== homeCamera || !!focus) && (
+        <Pressable accessibilityRole="button" onPress={reset}
+          style={({ pressed }) => [styles.control, pressed && { backgroundColor: colors.surface }]}>
+          <Icon name="expand" size={16} />
+          <Text style={styles.controlText}>{layers ? "Center land" : "Full route"}</Text>
         </Pressable>
-      ))}
+      )}
       {live && (
         <Pressable accessibilityRole="button" accessibilityLabel="Follow latest GPS point"
           accessibilityState={{ selected: focus === "follow" }}
-          onPress={() => { setCamera(initial); setFocus("follow"); }}
-          style={[styles.control, styles.onMap, focus === "follow" && { backgroundColor: accent }]}>
+          onPress={() => { setCamera(homeCamera); setFocus("follow"); }}
+          style={[styles.control, focus === "follow" && { backgroundColor: accent }]}>
           <Icon name="locate" color={focus === "follow" ? colors.dark : colors.ink} />
         </Pressable>
       )}
     </View>
   );
   const attribution = (
-    <Text accessibilityRole="link" style={[styles.attribution, { color: accent }, live && styles.credit]}
+    <Text accessibilityRole="link" style={styles.credit}
       onPress={() => void Linking.openURL("https://www.openstreetmap.org/copyright")}>
       © OpenStreetMap contributors
     </Text>
@@ -86,13 +113,11 @@ export const ActivityMap = memo(function ActivityMap({ points = empty, layers, l
       {!points.length && !layers && <Text style={styles.caption}>No GPS samples available.</Text>}
       {(!!points.length || !!layers) && <>
         <View style={{ height, overflow: "hidden", borderRadius: 14, backgroundColor: "#edf2ea" }}
-          onLayout={e => setWidth(Math.max(64, Math.round(e.nativeEvent.layout.width)))}
-          {...pan.panHandlers}>
-          <Animated.View style={{ transform: drag.getTranslateTransform() }}>
+          onLayout={e => setWidth(Math.max(64, Math.round(e.nativeEvent.layout.width)))}>
           {map.tiles.map(t => (
             <Image key={t.key} source={{ uri: t.uri, headers }}
               onError={() => setFailed(true)} accessible={false}
-              style={{ position: "absolute", left: t.left, top: t.top, width: 256, height: 256 }} />
+              style={{ position: "absolute", left: t.left, top: t.top, width: map.tileSize, height: map.tileSize }} />
           ))}
           <Svg width={width} height={height} accessibilityLabel={layers?.zone?.name ?? (layers ? "Territory map" : "Recorded GPS route")}>
             {layers?.zone && <Path d={map.outlines[0]} fill="none" stroke="#316942" strokeWidth={3} />}
@@ -100,10 +125,7 @@ export const ActivityMap = memo(function ActivityMap({ points = empty, layers, l
               const mine = area.owner_id === layers.userId;
               const color = mine ? "#08765b" : "#b45d08";
               return <Path key={area.id} d={map.outlines[i+offset]} stroke={color} strokeWidth={2.5}
-                fill={color} fillOpacity={0.32} fillRule="evenodd"
-                onPress={() => setLabel((mine ? "Your land" :
-                  layers.board.find(b => b.owner_id === area.owner_id)?.display_name ?? "Captured area")
-                  + " · " + landSize(area.area_m2))} />;
+                fill={color} fillOpacity={0.32} fillRule="evenodd" />;
             })}
             {loops?.map((l,i) => (
               <Path key={l.range.join("-")} d={map.outlines[i+offset+(layers?.land.length ?? 0)]}
@@ -131,10 +153,22 @@ export const ActivityMap = memo(function ActivityMap({ points = empty, layers, l
               <Circle cx={latest.x} cy={latest.y} r={8} fill="#8e2274" stroke="white" strokeWidth={3} />
             </> : map.last && <Circle cx={map.last.x} cy={map.last.y} r={6} fill="#c03827" stroke="white" strokeWidth={2} />}
           </Svg>
-          </Animated.View>
-          {live && <>{controls}{attribution}</>}
+          <View style={StyleSheet.absoluteFill} accessible accessibilityRole="adjustable"
+            accessibilityLabel={layers ? "Territory map" : "Route map"}
+            accessibilityHint="Pinch to zoom and drag to move"
+            accessibilityActions={[{ name: "increment" }, { name: "decrement" }, { name: "reset", label: "Recenter" }]}
+            onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+              if (actionName === "reset") return reset();
+              const zoom = Math.min(19, Math.max(0, map.zoom + (actionName === "increment" ? 1 : -1)));
+              const scale = 2 ** (zoom - map.zoom);
+              setCamera({ zoom: zoom - map.fit, x: camera.x * scale, y: camera.y * scale });
+            }}
+            onStartShouldSetResponder={() => true}
+            onResponderGrant={start} onResponderStart={move} onResponderMove={move} onResponderEnd={move}
+            onResponderTerminationRequest={() => false}
+            onResponderRelease={finish} onResponderTerminate={() => finish()} />
+          {controls}{attribution}
         </View>
-        {!live && <View style={styles.toolbar}>{controls}{attribution}</View>}
         {!!label && <Text style={styles.caption} accessibilityLiveRegion="polite">{label}</Text>}
         {!live && !summary && !!points.length && <Text style={styles.caption}>Blue route · Green start{map.last ? " · Red " + end : ""}. Gaps show pauses or missing GPS samples.</Text>}
         {partial && <Text style={styles.caption}>Showing the first 25,000 samples.</Text>}
@@ -145,17 +179,16 @@ export const ActivityMap = memo(function ActivityMap({ points = empty, layers, l
 });
 
 const styles = StyleSheet.create({
-  toolbar: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
-  floating: { position: "absolute", top: 10, right: 10, gap: 4 },
-  onMap: { backgroundColor: "#20101fee", padding: 6 },
-  attribution: { fontSize: 12, textDecorationLine: "underline", paddingVertical: 10 },
+  floating: { position: "absolute", top: 9, right: 9, flexDirection: "row", gap: 6 },
+  controlText: { fontSize: 12, color: colors.ink, fontWeight: "700" },
   credit: {
+    fontSize: 11, textDecorationLine: "underline",
     position: "absolute", bottom: 0, right: 0, backgroundColor: "#fffffff2",
     color: colors.dark, paddingVertical: 4, paddingHorizontal: 7, borderTopLeftRadius: 8,
   },
   control: {
-    padding: 11, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center",
-    backgroundColor: colors.light, borderRadius: 12, borderWidth: 1, borderColor: colors.border,
+    paddingHorizontal: 10, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center",
+    flexDirection: "row", gap: 6, backgroundColor: "#20101fee", borderRadius: 12, borderWidth: 1, borderColor: colors.border,
   },
   caption: { color: colors.muted, fontSize: 13, lineHeight: 20 },
 });

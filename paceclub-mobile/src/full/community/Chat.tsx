@@ -3,13 +3,14 @@ import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams } from "expo-router";
 import { Icon } from "../../components/Icon";
+import { Skeleton } from "../../components/Skeleton";
 import { colors, useTheme } from "../../components/theme";
 import { useAccountData } from "../Context";
 import { checked, db, rpc, useAction, useData } from "../data";
 import { Button, Confirm, Feedback, Photo, ui } from "../ui";
 import type { Club, Conversation, Profile } from "../types";
 import { inbox, timeLabel, type Room } from "./logic";
-import { LoadState, RoomAvatar, s, Search, SocialScreen, Tool } from "./shared";
+import { LoadState, RoomAvatar, s, Search, Tool, usePullRefresh } from "./shared";
 import { Thread } from "./Thread";
 
 type Filter = "All" | "Direct" | "Groups" | "Requests";
@@ -38,8 +39,18 @@ function useReadMarkers(user: string) {
 }
 
 export function Chat() {
-  const me = useAccountData().data!.profile.id;
   const params = useLocalSearchParams<{ club?: string; member?: string }>();
+  const [drafts] = useState(() => new Map<string, string>());
+  const [pending] = useState(() => new Map<string, { text: string; uuid: string }>());
+  return <Inbox key={params.club || params.member || "inbox"} params={params} drafts={drafts} pending={pending} />;
+}
+
+function Inbox({ params, drafts, pending }: {
+  params: { club?: string; member?: string };
+  drafts: Map<string, string>;
+  pending: Map<string, { text: string; uuid: string }>;
+}) {
+  const me = useAccountData().data!.profile.id;
   const [selected, setSelected] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [mode, setMode] = useState<"inbox" | "new" | "blocked">(params.member ? "new" : "inbox");
@@ -47,8 +58,6 @@ export function Chat() {
   const { primary, accent, tint } = useTheme();
   const action = useAction();
   const markers = useReadMarkers(me);
-  const [drafts] = useState(() => new Map<string, string>());
-  const [pending] = useState(() => new Map<string, { text: string; uuid: string }>());
   const contacts = useData("chat-directory", async () => {
     const [profiles, clubs, blocks] = await Promise.all([
       db.from("profiles").select("id,display_name,avatar_path,clan_id").eq("is_active", true)
@@ -66,8 +75,12 @@ export function Chat() {
       .limit(1, { referencedTable: "messages" }).order("created_at", { ascending: false }),
   ) as Conversation[], ["conversations", "conversation_members", "messages"]);
   const people = useMemo(() => new Map(contacts.data?.profiles.map(p => [p.id, p])), [contacts.data]);
-  const rooms = useMemo(() => inbox(chats.data ?? [], me, people, contacts.data?.clubs ?? [])
-    .filter(r => !r.peer || !contacts.data?.blocked.has(r.peer)), [chats.data, contacts.data, me, people]);
+  const rooms = useMemo(() => {
+    const directory = contacts.data;
+    if (!directory || !chats.data) return [];
+    return inbox(chats.data, me, people, directory.clubs)
+      .filter(r => !r.peer || !directory.blocked.has(r.peer));
+  }, [chats.data, contacts.data, me, people]);
   const active = rooms.find(room => selected === null
     ? (!!params.club && room.c.club_id === params.club) || (!!params.member && room.peer === params.member)
     : room.c.id === selected);
@@ -92,6 +105,8 @@ export function Chat() {
     contacts.reload();
     chats.reload();
   }
+  const pull = usePullRefresh(contacts.loading || chats.loading, refresh);
+  const waiting = !contacts.error && !chats.error && (!contacts.data || !chats.data);
   function open(room: Room) {
     if (mode !== "inbox") navigate("inbox");
     setSelected(room.c.id);
@@ -161,8 +176,9 @@ export function Chat() {
       )}
       {mode === "new" && <Text style={ui.caption}>New chats start with an invitation. Both members must accept.</Text>}
       {!!target && <Button secondary onPress={() => setSelected("")}>Browse all members</Button>}
-      <LoadState state={contacts} />
-      <LoadState state={chats} />
+      {!!contacts.error && <LoadState state={contacts} />}
+      {!!chats.error && <LoadState state={chats} />}
+      {waiting && <Skeleton kind="chats" label="Loading conversations" />}
       <Feedback state={action} />
     </View>
   );
@@ -175,10 +191,10 @@ export function Chat() {
     </View>
   ) : undefined;
   return (
-    <SocialScreen section="chat">
+    <View style={s.flex}>
       {mode === "inbox" ? (
         <FlatList data={visible} keyExtractor={r => r.c.id} ListHeaderComponent={header} ListEmptyComponent={empty}
-          refreshing={chats.loading && !!chats.data} onRefresh={refresh} keyboardShouldPersistTaps="handled"
+          {...pull} keyboardShouldPersistTaps="handled"
           renderItem={({ item: room }) => {
             const unread = markers.unread(room) || room.incoming;
             const draft = drafts.get(room.c.id);
@@ -202,7 +218,7 @@ export function Chat() {
             );
           }} />
       ) : (
-        <FlatList key={mode} data={mode === "new" ? contactsList : [...(contacts.data?.blocked ?? [])]
+        <FlatList key={mode} data={waiting ? [] : mode === "new" ? contactsList : [...(contacts.data?.blocked ?? [])]
           .map(id => people.get(id) ?? { id, display_name: "Member", avatar_path: null, clan_id: null })}
           keyExtractor={p => p.id} ListHeaderComponent={header} ListEmptyComponent={empty}
           keyboardShouldPersistTaps="handled" renderItem={({ item: person }) => (
@@ -221,7 +237,7 @@ export function Chat() {
             close={close} refresh={refresh} reloadChats={chats.reload} mark={markers.mark} drafts={drafts} pending={pending} />
         </Modal>
       )}
-    </SocialScreen>
+    </View>
   );
 }
 

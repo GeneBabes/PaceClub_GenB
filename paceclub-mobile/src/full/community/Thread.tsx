@@ -140,13 +140,13 @@ function Messages({ room, me, people, drafts, pending, mark, reloadChats, search
       {searching && <View style={s.inset}>
         <Search label="Search loaded messages" value={term} onChange={setTerm} />
       </View>}
-      <LoadState state={q} />
+      <LoadState state={q} kind="thread" />
       <FlatList ref={list} data={result} inverted style={s.flex} keyExtractor={m => m.id}
         keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         onScroll={event => setAway(event.nativeEvent.contentOffset.y > 180)} scrollEventThrottle={120}
         contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10 }}
         ListFooterComponent={q.data?.more ? (
-          <Button secondary disabled={q.loading} onPress={q.more}>{q.loading ? "Loading…" : "Older messages"}</Button>
+          <Button secondary disabled={q.loading} onPress={q.more}>Older messages</Button>
         ) : undefined}
         ListEmptyComponent={q.data && <Text style={[ui.text, styles.day]}>
           {searching ? "No matching messages" : "Start the conversation"}

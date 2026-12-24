@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Icon } from "../components/Icon";
 import { useTheme } from "../components/theme";
 import { Search } from "./community/shared";
+import { communityParams } from "./community/tabs";
 import { useAccountData } from "./Context";
 import { checked, db, date, km, rpc, useAction, useData } from "./data";
 import {
@@ -314,7 +315,8 @@ export function Clubs() {
     (c.name + " " + c.description).toLowerCase().includes(search.trim().toLowerCase()),
   ).sort((a, b) => Number(!!b.my_role) - Number(!!a.my_role));
   return (
-    <Frame title="Clubs">
+    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={ui.content}>
+      <Text accessibilityRole="header" style={ui.title}>Clubs</Text>
       <Search label="Find a club" value={search} onChange={setSearch} />
       <Choices label="Explore" value={filter} onChange={setFilter}
         options={[{ id: "all", label: "All" }, { id: "mine", label: "My clubs" }, { id: "open", label: "Open to join" }]} />
@@ -351,7 +353,7 @@ export function Clubs() {
           </Button>
         </Card>
       )}
-      <Feedback state={q} />
+      <Feedback state={q} skeleton="clubs" />
       <Feedback state={a} />
       {clubs?.map((c) => (
         <Card key={c.id}>
@@ -370,7 +372,7 @@ export function Clubs() {
           {!!c.description && <P>{c.description}</P>}
           {c.my_role ? (
             <>
-              <Button onPress={() => router.push({ pathname: "/hub/[section]", params: { section: "chat", club: c.id } })}>
+              <Button onPress={() => router.setParams(communityParams("chat", { club: c.id }))}>
                 Open club chat
               </Button>
               <Button
@@ -419,7 +421,7 @@ export function Clubs() {
       ))}
       {q.data?.length === 0 && <P>Start the first club in your community.</P>}
       {!!q.data?.length && !clubs?.length && <P>No clubs match your search and filter.</P>}
-    </Frame>
+    </ScrollView>
   );
 }
 function ClubMembers({

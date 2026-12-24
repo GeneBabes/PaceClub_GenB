@@ -2,6 +2,8 @@ require("./register.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { routeGeometry } = require("../src/activity/route.ts");
+const { mapGesture, homeCamera } = require("../src/activity/map-gesture.ts");
+const touch = (locationX,locationY) => ({locationX,locationY});
 
 test("live follow centres on the latest fix, pan offsets it, and fit restores all segments", () => {
   const points = [
@@ -38,4 +40,47 @@ test("routes, polygon holes and street tiles share the same projection", () => {
   assert.equal(moved.first.x, map.first.x + 30);
   assert.equal(moved.first.y, map.first.y - 10);
   assert.ok(routeGeometry([], 320, 280, areas).outlines[0].includes("M"));
+});
+
+test("pinching keeps an off-centre point under the moving midpoint and uses integer tile URLs", () => {
+  const points = [{longitude:120,latitude:16,segment:0}];
+  const start = {zoom:0,x:60,y:-20};
+  const before = routeGeometry(points,320,280,[],start);
+  const pinch = mapGesture(start,before.fit,320,280,[touch(170,120),touch(270,120)]);
+  const camera = pinch.move([touch(155,130),touch(305,130)]);
+  const after = routeGeometry(points,320,280,[],camera);
+  assert.ok(Math.abs(camera.zoom - Math.log2(1.5)) < 1e-9);
+  assert.ok(Math.abs(after.first.x - 230)<0.001 && Math.abs(after.first.y - 130)<0.001);
+  assert.ok(after.tiles.every(t => /\.org\/18\/\d+\/\d+\.png$/.test(t.uri)));
+  assert.ok(Math.abs(after.tileSize-192)<1e-6);
+  const out = pinch.move([touch(195,120),touch(245,120)]);
+  assert.equal(out.zoom,-1);
+  assert.equal(out.x,60);
+  assert.equal(pinch.isTap(),false);
+});
+
+test("a tap, a drag, a pinch and a return to one finger do not jump or select land by accident", () => {
+  const g = mapGesture(homeCamera,18,320,280,[touch(20,30)]);
+  assert.deepEqual(g.move([touch(22,31)]),homeCamera);
+  assert.equal(g.isTap(),true);
+  const drag = g.move([touch(50,60)]);
+  assert.deepEqual(drag,{zoom:0,x:30,y:30});
+  assert.deepEqual(g.move([touch(50,60),touch(80,60)]),drag);
+  const zoomed = g.move([touch(50,60),touch(220,60)]);
+  assert.equal(zoomed.zoom,1);
+  assert.deepEqual(g.move([touch(50,60)]),zoomed);
+  assert.equal(g.move([touch(50,85)]).y,zoomed.y+25);
+  assert.equal(g.isTap(),false);
+  const low = mapGesture(homeCamera,1,320,280,[touch(0,140),touch(320,140)]);
+  assert.equal(low.move([touch(160,140),touch(160,140)]).zoom,-1);
+});
+
+test("land taps respect polygon holes after a fractional pinch", () => {
+  const ring = n => [[-n,-n],[n,-n],[n,n],[-n,n],[-n,-n]];
+  const areas = [{type:"Polygon",coordinates:[ring(.001),ring(.0002)]}];
+  const camera={zoom:.37,x:13,y:18};
+  const map=routeGeometry([],320,280,areas,camera);
+  assert.equal(map.areaAt(173,158),-1);
+  assert.equal(map.areaAt(228,158),0);
+  assert.equal(map.areaAt(5,5),-1);
 });

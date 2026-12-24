@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, Animated, AppState, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Animated, AppState, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Skeleton } from "../../components/Skeleton";
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
@@ -59,7 +60,7 @@ function Player({ clip, close }: { clip: Clip; close: () => void }) {
       ) : (
         <VideoView player={player} style={styles.video} contentFit="contain" surfaceType="textureView" nativeControls />
       )}
-      {status === "loading" && <ActivityIndicator color={colors.ink} style={StyleSheet.absoluteFill} pointerEvents="none" />}
+      {status === "loading" && <Skeleton kind="media" label="Loading video" />}
       <View style={styles.stop}><Tool icon="close" label="Close video" onPress={close} /></View>
     </View>
   );

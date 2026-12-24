@@ -2,10 +2,11 @@
 
 | Your database | Run, in this order |
 | --- | --- |
-| Project already through migration 05 | [06-monthly-territory.sql](./06-monthly-territory.sql) |
-| Project already through migration 04 | `05-open-territory.sql`, `06-monthly-territory.sql` |
-| Existing working PaceClub recorder project | `03-full-app.sql`, `04-territory.sql`, `05-open-territory.sql`, `06-monthly-territory.sql` |
-| New, empty Supabase project | `01-new-project-schema.sql`, `02-storage-and-oauth.sql`, `03-full-app.sql`, `04-territory.sql`, `05-open-territory.sql`, `06-monthly-territory.sql` |
+| Project already through migration 06 | [07-extend-territory-loop.sql](./07-extend-territory-loop.sql) |
+| Project already through migration 05 | [06-monthly-territory.sql](./06-monthly-territory.sql), then 07 |
+| Project already through migration 04 | `05-open-territory.sql`, then 06 and 07 |
+| Existing working PaceClub recorder project | `03-full-app.sql`, `04-territory.sql`, then 05 through 07 |
+| New, empty Supabase project | `01-new-project-schema.sql`, `02-storage-and-oauth.sql`, then 03 through 07 |
 
 Run each complete file in SQL Editor as the project administrator. Files 01 and 02 are the original bootstrap; do not rerun them over an existing project. Files 03 and 04 add the full feature behavior without dropping existing account/activity tables.
 
@@ -61,6 +62,12 @@ from cron.job where jobname='paceclub-monthly-territory';
 select open_month, open_month + interval '1 month' as next_reset_manila
 from public.play_zones where id='8291d677-2de4-45d3-9a94-66fff435caf1';
 ```
+
+## Correcting a partial capture
+
+The mobile detector now follows a narrow return path beyond the first near miss. New walks use the existing claim RPC. For a previously accepted loop, run [07-extend-territory-loop.sql](./07-extend-territory-loop.sql) after 06. This installs `pc_extend_loop` and leaves existing boundaries in place. The updated app can then offer **Saved & uploads → activity → Preview → Extend loop** if the original GPS points are still on the phone and a longer loop includes the original samples.
+
+The owner can confirm one extension of a single accepted loop during the same open month. The server checks the verified samples, containment and continuity again. A pause, missing GPS segment or open path cannot be filled in. The original claim keeps its position in the capture order, so later players keep overlapping land. A retry of the same correction returns the existing result.
 
 From the repository root, run `node --test database/open-territory.test.mjs database/monthly-territory.test.mjs` after installing the implementation and mobile dependencies. These tests run in memory with PostGIS, a simulated clock and a stand-in for Cron that records the scheduled SQL. They run the job manually and require no project credentials.
 

@@ -35,7 +35,7 @@ import { useMotion } from "../activity/motion";
 import { removeSavedPhoto, saveActivityDetails, type DetailsDraft } from "../activity/details";
 import { localStore } from "../activity/store";
 import { uploadActivity } from "../activity/sync";
-import { queueClaim, sendClaim } from "../activity/claims";
+import { extendClaim, queueClaim, sendClaim } from "../activity/claims";
 import type { LoopRange } from "../activity/loops";
 import { useAuth } from "./AuthProvider";
 
@@ -64,6 +64,7 @@ type Recorder = {
   saveDetails: (id: string, draft: DetailsDraft) => Promise<void>;
   submit: (id: string) => Promise<void>;
   claim: (id: string, ranges: LoopRange[]) => Promise<void>;
+  extendLoop: (activity: LocalActivity, range: LoopRange) => Promise<void>;
   retry: () => Promise<void>;
   reload: () => void;
 };
@@ -480,6 +481,19 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
       });
     }, [withAction, refreshList, syncNow, userId],
   );
+  const extendLoop = useCallback(
+    async (a: LocalActivity, range: LoopRange) => {
+      await withAction(async () => {
+        if (owner.current !== a.userId) throw Error("Sign in to the recording account.");
+        const result = await extendClaim(supabase, a, range);
+        const updated = await localStore.change(a, saved => ({
+          activity: { ...saved, territory: result },
+        }));
+        if (!updated) throw Error("Saved activity not found.");
+        await refreshList(a.userId);
+      });
+    }, [withAction, refreshList],
+  );
   const saveSafety = useCallback(
     async (event: SafetyEvent) => {
       await runRecorder(async () => {
@@ -527,6 +541,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
         discard,
         submit,
         claim,
+        extendLoop,
         retry: () => syncNow(true),
         reload: () => setReloadIndex((n) => n + 1),
       }}

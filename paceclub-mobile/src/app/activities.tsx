@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Link, router, useLocalSearchParams } from "expo-router";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { activityFilter, activityFilters, deviceRecordings } from "../activity/device";
-import { AccountRequired, Button, Screen, ui } from "../components/ActivityUI";
+import { AccountRequired, Button, ui } from "../components/ActivityUI";
+import { ActivityScreen } from "../components/Navigation";
+import { Skeleton } from "../components/Skeleton";
 import { SavedRecording } from "../components/SavedRecording";
 import { RecorderMessage } from "../components/StartPanel";
 import { colors, useTheme } from "../components/theme";
@@ -22,11 +24,13 @@ export default function ActivitiesScreen() {
   const r = useRecorder();
   const params = useLocalSearchParams<{ filter?: string }>();
   const [filter, setFilter] = useState(() => activityFilter(params.filter));
-  if (!ready) return <Screen><Text style={ui.text}>Loading your account…</Text></Screen>;
+  if (!ready || (session && !r.ready && !r.fatal)) return (
+    <ActivityScreen section="activities"><Skeleton kind="activities" label="Loading saved recordings" /></ActivityScreen>
+  );
   if (!session) return <AccountRequired />;
   const groups = deviceRecordings(r.activities);
   return (
-    <Screen scroll={false}>
+    <ActivityScreen section="activities" scroll={false}>
       <FlatList data={groups[filter]} contentContainerStyle={ui.content}
         keyExtractor={a => a.id} renderItem={({ item }) => <SavedRecording activity={item} />}
         ListHeaderComponent={<View style={{ gap: 14 }}>
@@ -61,7 +65,7 @@ export default function ActivitiesScreen() {
         </View>}
         ListEmptyComponent={r.ready ? <Text style={ui.text}>{empty[filter]}</Text> : undefined}
         ListFooterComponent={<Link href="/hub/history" style={ui.link}>Online history & verification</Link>} />
-    </Screen>
+    </ActivityScreen>
   );
 }
 

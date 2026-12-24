@@ -3,6 +3,32 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { clipLink, captionParts, inbox, messageParts, quoteText, sameGroup, timeLabel, momentOrder } =
   require("../src/full/community/logic.ts");
+const { activeCommunityTab, communityParams } = require("../src/full/community/tabs.ts");
+
+test("community tabs switch in place from any existing community link", () => {
+  for (const section of ["community", "chat", "clubs"]) {
+    assert.equal(activeCommunityTab(section), section);
+    assert.equal(activeCommunityTab(section, "unknown"), section);
+    for (const tab of ["community", "chat", "clubs"]) {
+      assert.equal(activeCommunityTab(section, communityParams(tab).tab), tab);
+    }
+  }
+  assert.equal(activeCommunityTab("home", "clubs"), undefined);
+  assert.equal(activeCommunityTab("profile", "chat"), undefined);
+});
+
+test("tab changes clear previous chat targets when router params are merged", () => {
+  const member = communityParams("chat", { member: "runner" });
+  assert.equal(member.member, "runner");
+  const club = { ...member, ...communityParams("chat", { club: "team" }) };
+  assert.equal(club.member, undefined);
+  assert.equal(club.club, "team");
+  assert.equal({ ...club, ...member }.club, undefined);
+  for (const tab of ["community", "clubs", "chat"]) {
+    const params = { ...club, ...communityParams(tab) };
+    assert.deepEqual(params, { tab, member: undefined, club: undefined });
+  }
+});
 
 test("only supported public MP4 links play natively and social links remain external", () => {
   for (const [url, source, native] of [

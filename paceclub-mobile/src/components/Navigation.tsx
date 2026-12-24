@@ -1,10 +1,12 @@
-import { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useState, type ComponentProps } from "react";
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useCanGoBack } from "expo-router";
 import { useAccountData } from "../full/Context";
 import { CLANS } from "../full/onboarding-rules";
-import { ui } from "./ActivityUI";
+import { Screen, ui } from "./ActivityUI";
+import { useReducedMotion } from "./Motion";
+import { communityParams, communityTabs, isCommunityTab, type CommunityTab } from "../full/community/tabs";
 import { Backdrop, Brand, colors, useTheme } from "./theme";
 import { Icon, type IconName } from "./Icon";
 
@@ -29,26 +31,23 @@ const groups = [
   ] },
 ] as const;
 
-const tabs = [
-  ["community", "Feed", "feed"],
-  ["chat", "Messages", "chat"],
-  ["clubs", "Clubs", "community"],
-] as const;
-
 function goTo(section: string) {
   router.replace({ pathname: "/hub/[section]", params: { section } });
 }
 
-export function CommunityTabs({ section }: { section: string }) {
+export function CommunityTabs({ section }: { section: CommunityTab }) {
   const { primary } = useTheme();
-  if (!tabs.some(([key]) => key === section)) return null;
   return (
     <View style={styles.tabs}>
-      {tabs.map(([id, label, icon]) => {
+      {communityTabs.map(([id, label, icon]) => {
         const selected = id === section;
         return (
           <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected }}
-            onPress={() => { if (!selected) goTo(id); }}
+            onPress={() => {
+              if (selected) return;
+              Keyboard.dismiss();
+              router.setParams(communityParams(id));
+            }}
             style={({ pressed }) => [
               styles.tab, selected && { borderBottomColor: primary }, pressed && ui.pressed,
             ]}>
@@ -59,6 +58,13 @@ export function CommunityTabs({ section }: { section: string }) {
       })}
     </View>
   );
+}
+
+type ActivitySection = "record" | "activities" | "summary";
+export function ActivityScreen({ section, ...props }: {
+  section: ActivitySection;
+} & Omit<ComponentProps<typeof Screen>, "full" | "header">) {
+  return <Screen {...props} full header={<TopBar section={section} />} />;
 }
 
 function RoundButton({ label, icon, onPress }: {
@@ -75,24 +81,31 @@ function RoundButton({ label, icon, onPress }: {
 export function TopBar({ section }: { section?: string }) {
   const [open, setOpen] = useState(false);
   const canGoBack = useCanGoBack();
+  const reduced = useReducedMotion();
   const { data } = useAccountData();
   const { primary } = useTheme();
-  if (!section || !data?.profile.is_active) {
-    return <View style={styles.bar}><Brand /></View>;
+  if (!section || section === "account" || (data && !data.profile.is_active)) {
+    return (
+      <View style={styles.bar}>
+        {section && canGoBack && <RoundButton label="Back" icon="back" onPress={() => router.back()} />}
+        <Brand />
+      </View>
+    );
   }
-  const profile = data.profile;
-  const name = profile.display_name.trim() || "Athlete";
+  const profile = data?.profile;
+  const name = profile?.display_name.trim() || "Your account";
   const initials = name.split(/\s+/).slice(0, 2).map(word => Array.from(word)[0]).join("").toUpperCase();
-  const clan = CLANS.find(c => c.id === profile.clan_id);
-  const active = tabs.some(([id]) => id === section) ? "community" : section;
+  const clan = CLANS.find(c => c.id === profile?.clan_id);
+  const active = isCommunityTab(section) ? "community" : section;
   const title = groups.flatMap(g => [...g.links]).find(([id]) => id === active)?.[1]
-    ?? (section === "profile" ? "Profile" : "Home");
+    ?? (section === "profile" ? "Profile" : section === "summary" ? "Activity summary" : "Home");
   const close = () => setOpen(false);
   function select(id: string) {
     close();
-    if (section === id) return;
-    if (id === "record") router.push("/record");
-    else if (id === "activities") router.push("/activities");
+    if (active === id) return;
+    if (id === "record") router.navigate("/record");
+    else if (id === "activities") router.navigate("/activities");
+    else if (id === "profile" && !profile) router.push("/account");
     else goTo(id);
   }
   const avatar = (
@@ -103,15 +116,16 @@ export function TopBar({ section }: { section?: string }) {
   return (
     <View style={styles.bar}>
       <RoundButton label="Open navigation" icon="menu" onPress={() => setOpen(true)} />
-      {canGoBack && <RoundButton label="Back" icon="back" onPress={() => router.back()} />}
-      <Text numberOfLines={1} style={[ui.label, styles.location]}>{title}</Text>
-      <RoundButton label="Notifications" icon="notifications"
-        onPress={() => { if (section !== "notifications") router.push("/hub/notifications"); }} />
+      {canGoBack && section !== "record" && section !== "activities" &&
+        <RoundButton label="Back" icon="back" onPress={() => router.back()} />}
+      <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit style={[ui.label, styles.location]}>{title}</Text>
+      {profile && <RoundButton label="Notifications" icon="notifications"
+        onPress={() => { if (section !== "notifications") router.push("/hub/notifications"); }} />}
       <Pressable accessibilityLabel="Your profile" accessibilityRole="button"
-        onPress={() => { if (section !== "profile") router.push("/hub/profile"); }}>
-        {avatar}
+        onPress={() => { if (section !== "profile") router.push(profile ? "/hub/profile" : "/account"); }}>
+        {profile ? avatar : <View style={styles.round}><Icon name="profile" /></View>}
       </Pressable>
-      <Modal transparent visible={open} onRequestClose={close} animationType="fade">
+      <Modal transparent visible={open} onRequestClose={close} animationType={reduced ? "none" : "fade"}>
         <View style={styles.scrim}>
           <Pressable style={StyleSheet.absoluteFill} onPress={close} accessible={false} />
           <SafeAreaView style={styles.drawer} accessibilityViewIsModal>
@@ -125,7 +139,7 @@ export function TopBar({ section }: { section?: string }) {
                 <View key={group.title} style={styles.group}>
                   <Text style={[ui.eyebrow, styles.groupLabel]}>{group.title.toUpperCase()}</Text>
                   {group.links.map(([id, label, icon]) => {
-                    if (id === "moderation" && !["admin", "moderator"].includes(data.role)) return null;
+                    if (id === "moderation" && !["admin", "moderator"].includes(data?.role ?? "")) return null;
                     const selected = id === active;
                     return (
                       <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected }}

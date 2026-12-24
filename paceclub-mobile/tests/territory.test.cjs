@@ -3,7 +3,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { detectLoops, loopTracker } = require("../src/activity/loops.ts");
 const { createActivity, finishActivity } = require("../src/activity/model.ts");
-const { queueClaim, sendClaim } = require("../src/activity/claims.ts");
+const { queueClaim, sendClaim, longerLoop, extendClaim } = require("../src/activity/claims.ts");
 const { projection, timeToReset, countdown, monthName } = require("../src/activity/territory-month.ts");
 
 const points = (pairs, lon = 120) => pairs.map(([x, y], sample) => ({
@@ -13,6 +13,36 @@ const points = (pairs, lon = 120) => pairs.map(([x, y], sample) => ({
 const square = [[0,0],[40,0],[40,40],[0,40],[0,0]];
 const square2 = [[-40,0],[-40,-40],[0,-40],[0,0]];
 const loops = route => detectLoops("walk",route);
+
+test("a 61-fix narrow return keeps growing past the first near miss even as the gap widens", () => {
+  const route = Array.from({length:31},(_,i)=>[i*6,0])
+    .concat(Array.from({length:30},(_,i)=>[180-i*6,9+Math.sin(i/3)*3]));
+  const p = points(route);
+  const tracker = loopTracker("walk");
+  p.slice(0,46).forEach(tracker.append);
+  const partial = tracker.loops()[0];
+  assert.ok(partial.area>750 && partial.area<900);
+  p.slice(46).forEach(tracker.append);
+  const full = tracker.loops();
+  assert.equal(full.length,1);
+  assert.equal(full[0].range[1],60);
+  assert.ok(full[0].range[0]<=1 && full[0].area>1650 && full[0].area<1700);
+  assert.ok(full[0].gap>partial.gap);
+  const saved = {status:"accepted",ranges:[partial.range],area:partial.area};
+  assert.equal(longerLoop(saved,full),full[0]);
+  assert.equal(longerLoop(saved,[partial]),undefined);
+  assert.equal(longerLoop({...saved,status:"reversed"},full),undefined);
+  assert.equal(longerLoop({...saved,ranges:[partial.range,[46,59]]},full),undefined);
+  assert.deepEqual(loops(p),full);
+  assert.deepEqual(detectLoops("run",p),full);
+  const bend = points(route.map(([x,y],i)=>[x,i>30 ? y+4 : y]));
+  const wider = loops(bend);
+  assert.equal(wider.length,1);
+  assert.equal(wider[0].range[1],60);
+  assert.ok(wider[0].area>2300);
+  for(const fix of p.slice(46)) fix.segment=1;
+  assert.deepEqual(loops(p),[partial]);
+});
 
 test("a loop closes near any earlier edge and improves as the runner approaches it", () => {
   const p = points([[0,0],[60,0],[60,50],[25,50],[25,14],[25,8],[25,-18],[90,-18]]);
@@ -99,6 +129,23 @@ const draft = {
   activeMs:90000,pointCount:9,distanceM:320,
 };
 const account = (rpc,user="owner") => ({auth:{getUser:async()=>({data:{user:{id:user}}})},rpc});
+
+test("an explicit correction sends only sample numbers and retains the original on failure", async () => {
+  const prior = {status:"accepted",area:533,ranges:[[16,45]]};
+  const saved = {...draft,sync:"synced",pointCount:61,territory:prior};
+  const api = account(async(name,args) => {
+    assert.equal(name,"pc_extend_loop");
+    assert.deepEqual(args,{p_activity:"walk",p_first:1,p_last:60});
+    return {data:{status:"accepted",area:1660,ranges:[[1,60]]}};
+  });
+  await assert.rejects(extendClaim(api,saved,[16,45]),/longer/);
+  await assert.rejects(extendClaim(account(api.rpc,"other"),saved,[1,60]),/recording account/);
+  await assert.rejects(extendClaim(account(async()=>({error:{code:"PGRST202"}})),saved,[1,60]),/original claim/);
+  assert.deepEqual(saved.territory,prior);
+  const result = await extendClaim(api,saved,[1,60]);
+  assert.equal(result.area,1660);
+  assert.deepEqual(result.ranges,[[1,60]]);
+});
 
 test("only explicitly selected loops can be sent, after upload, by the recording account", async () => {
   const calls = [];

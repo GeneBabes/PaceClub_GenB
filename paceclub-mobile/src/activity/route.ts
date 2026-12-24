@@ -30,13 +30,16 @@ export function routeGeometry(
     bottom = Math.max(bottom, p.y);
   }
   if (!bounds.length) left = top = right = bottom = 0.5;
-  const fit = Math.min(route.length ? 17 : 18, Math.floor(Math.log2(Math.min(
+  const fit = Math.max(0, Math.min(route.length ? 17 : 18, Math.floor(Math.log2(Math.min(
     (width - 48) / (right - left), (height - 48) / (bottom - top),
-  ) / 256)));
+  ) / 256))));
   const zoom = Math.max(0, Math.min(19, fit + camera.zoom));
-  const count = 2 ** zoom, size = 256 * count;
-  const x0 = Math.round((left + right) * size / 2 - width / 2 - camera.x);
-  const y0 = Math.round((top + bottom) * size / 2 - height / 2 - camera.y);
+  // Fractional camera zoom is continuous. Tile URLs always use an integer
+  // level and the rendered tiles scale with the route and polygons.
+  const level = Math.round(zoom);
+  const count = 2 ** level, size = 256 * 2 ** zoom, tileSize = size / count;
+  const x0 = (left + right) * size / 2 - width / 2 - camera.x;
+  const y0 = (top + bottom) * size / 2 - height / 2 - camera.y;
   const screen = (p: {x: number; y: number}) => ({ x: p.x * size - x0, y: p.y * size - y0 });
   const pair = (p: ReturnType<typeof screen>) => p.x.toFixed(1) + "," + p.y.toFixed(1);
   const outlines = polygons.map(area => area.filter(r => r.length).map(r =>
@@ -65,15 +68,31 @@ export function routeGeometry(
     else paths[paths.length-1] += " L" + pair(xy);
     visible = xy;
   });
+  // The gesture surface is above the SVG. Check the last drawn polygon
+  // first and use the same even-odd rule as the visible holes.
+  function areaAt(x: number, y: number) {
+    const px = (x + x0) / size, py = (y + y0) / size;
+    for (let i = polygons.length - 1; i >= 0; --i) {
+      let inside = false;
+      for (const ring of polygons[i]) {
+        for (let j = 0, k = ring.length - 1; j < ring.length; k = j++) {
+          const a = ring[j], b = ring[k];
+          if ((a.y > py) !== (b.y > py) && px < (b.x-a.x)*(py-a.y)/(b.y-a.y)+a.x) inside = !inside;
+        }
+      }
+      if (inside) return i;
+    }
+    return -1;
+  }
   const tiles = [];
-  for (let x = Math.floor(x0 / 256); x * 256 < x0 + width; x++) {
-    for (let y = Math.max(0, Math.floor(y0 / 256)); y < count && y * 256 < y0 + height; y++) {
+  for (let x = Math.floor(x0 / tileSize); x * tileSize < x0 + width; x++) {
+    for (let y = Math.max(0, Math.floor(y0 / tileSize)); y < count && y * tileSize < y0 + height; y++) {
       const column = ((x % count) + count) % count;
-      tiles.push({ key: [zoom,x,y].join("/"), left: x * 256 - x0, top: y * 256 - y0,
-        uri: `https://tile.openstreetmap.org/${zoom}/${column}/${y}.png` });
+      tiles.push({ key: [level,x,y].join("/"), left: x * tileSize - x0, top: y * tileSize - y0,
+        uri: `https://tile.openstreetmap.org/${level}/${column}/${y}.png` });
     }
   }
-  return { paths, outlines, labels, tiles, zoom, fit,
+  return { paths, outlines, labels, tiles, tileSize, zoom, fit, areaAt,
     first: route.length ? screen(route[0]) : null,
     last: route.length > 1 ? screen(route[route.length-1]) : null };
 }

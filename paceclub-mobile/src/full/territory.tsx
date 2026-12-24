@@ -5,6 +5,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { landSize } from "../activity/loops";
 import { activityTitle } from "../activity/summary";
 import { ActivityMap } from "../components/ActivityMap";
+import { Skeleton } from "../components/Skeleton";
 import { MonthlyTerritory } from "../components/MonthlyTerritory";
 import type { TerritoryMonth } from "../activity/territory-month";
 import { Icon } from "../components/Icon";
@@ -225,7 +226,7 @@ export function Territory() {
           ))}
         </ScrollView>
         {data ? <MapPage key={month + ":" + focus + page} data={data} me={me} page={page} change={setPage} />
-          : q.loading ? <P>Loading map…</P> : <Example />}
+          : q.loading ? <Skeleton kind="map" label="Loading territory map" /> : <Example />}
         {!data?.land.length && !q.loading && (
           <View style={{ gap: 8 }}>
             <H>{focus === me ? "No land owned yet" : month && !focus && !page
@@ -248,7 +249,8 @@ export function Territory() {
         <Card>
           <H>{data?.monthly ? "This month’s rankings" : "World rankings"}</H>
           <Text style={ui.caption}>Current area owned · tap a member to explore their land</Text>
-          {!data?.board.length && <P>{q.loading ? "Loading rankings…" : "No rankings to show yet."}</P>}
+          {!data && q.loading && <Skeleton kind="chats" label="Loading rankings" />}
+          {data?.board.length === 0 && <P>No rankings to show yet.</P>}
           {data?.board.map(b => (
             <Pressable key={b.owner_id} accessibilityRole="button" onPress={() => show(b.owner_id)}
               style={[styles.rank, b.owner_id === me && { backgroundColor: tint }]}>

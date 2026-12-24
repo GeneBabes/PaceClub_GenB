@@ -76,7 +76,7 @@ export function RemoteRoute({ activity, layers }: { activity: RemoteActivity; la
   });
   return (
     <>
-      <Feedback state={q} />
+      <Feedback state={q} skeleton="map" />
       {q.data && (
         <>
           <ActivityMap key={activity.id} points={q.data.points} partial={q.data.partial} layers={layers} />

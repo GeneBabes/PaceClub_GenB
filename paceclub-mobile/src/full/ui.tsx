@@ -9,7 +9,8 @@ import {
   Pressable,
   type KeyboardTypeOptions,
 } from "react-native";
-import { CommunityTabs, TopBar } from "../components/Navigation";
+import { TopBar } from "../components/Navigation";
+import { Skeleton, type SkeletonKind } from "../components/Skeleton";
 import { router, useLocalSearchParams } from "expo-router";
 import { Button, Screen, ui } from "../components/ActivityUI";
 import { colors, useTheme } from "../components/theme";
@@ -133,13 +134,14 @@ export function Choices({
   );
 }
 export function Feedback({
-  state,
+  state, skeleton,
 }: {
-  state: { error?: string; message?: string; loading?: boolean };
+  state: { error?: string; message?: string; loading?: boolean; data?: unknown };
+  skeleton?: SkeletonKind;
 }) {
   const { tint } = useTheme();
-  const text =
-    state.error || state.message || (state.loading ? "Loading…" : "");
+  const text = state.error || state.message;
+  if (!text && state.loading && state.data === undefined) return <Skeleton kind={skeleton} />;
   return text ? (
     <Text
       accessibilityLiveRegion="polite"
@@ -191,7 +193,7 @@ export function Frame({ title, subtitle, children }: {
   const { section } = useLocalSearchParams<{ section?: string }>();
   const { accent } = useTheme();
   return (
-    <Screen full header={<><TopBar section={section} />{section && <CommunityTabs section={section} />}</>}>
+    <Screen full header={<TopBar section={section} />}>
       <View style={styles.pageTitle}>
         <Text style={[ui.eyebrow, { color: accent }]}>
           {section ? eyebrows[section] || "PACECLUB" : "YOUR FIRST STEPS"}
@@ -234,6 +236,7 @@ export function Photo({
     null,
   );
   const [failed, setFailed] = useState("");
+  const [loaded, setLoaded] = useState("");
   useEffect(() => {
     if (!path) return;
     let live = true;
@@ -262,10 +265,19 @@ export function Photo({
     borderWidth: gold ? 3 : 1, borderColor: gold ? "#d3a547" : colors.border,
     backgroundColor: colors.surface,
   };
-  if (!signed || signed.key !== bucket + path || failed === signed.url) {
-    if (cover) return <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface, justifyContent: "center", alignItems: "center" }]}>
-      <Text style={ui.caption}>{failed ? "Photo unavailable" : "Loading photo…"}</Text>
-    </View>;
+  const key = bucket + path;
+  const url = path && signed?.key === key ? signed.url : null;
+  const unavailable = failed === key || (!!url && failed === url);
+  if (!avatar && path) return (
+    <View style={cover ? StyleSheet.absoluteFill : { height: 210, borderRadius: 12, overflow: "hidden" }}>
+      {url && !unavailable && <Image source={{ uri: url }} style={StyleSheet.absoluteFill}
+        accessibilityLabel="Shared activity photo" onLoad={() => setLoaded(key)} onError={() => setFailed(url)} />}
+      {unavailable ? <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface, justifyContent: "center", alignItems: "center" }]}>
+        <Text style={ui.caption}>Photo unavailable</Text>
+      </View> : loaded !== key && <Skeleton kind="media" label="Loading activity photo" />}
+    </View>
+  );
+  if (!url || unavailable) {
     if (!avatar || !name) return null;
     const initials = name.trim().split(/\s+/).slice(0, colorful ? 2 : 1)
       .map(word => Array.from(word)[0]).join("").toUpperCase();
@@ -281,10 +293,10 @@ export function Photo({
   }
   return (
     <Image
-      accessibilityLabel={avatar ? "Profile picture" : "Shared activity photo"}
-      source={{ uri: signed.url }}
-      onError={() => setFailed(signed.url)}
-      style={cover ? StyleSheet.absoluteFill : avatar ? avatarStyle : { height: 210, width: "100%", borderRadius: 12 }}
+      accessibilityLabel="Profile picture"
+      source={{ uri: url }}
+      onError={() => setFailed(url)}
+      style={avatarStyle}
     />
   );
 }

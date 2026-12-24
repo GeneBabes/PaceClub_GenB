@@ -1,20 +1,12 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { Screen, ui } from "../../components/ActivityUI";
-import { CommunityTabs, TopBar } from "../../components/Navigation";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Skeleton, type SkeletonKind } from "../../components/Skeleton";
+import { ui } from "../../components/ActivityUI";
 import { colors, useTheme } from "../../components/theme";
 import { Icon, type IconName } from "../../components/Icon";
 import { Button, Feedback, Field, Photo } from "../ui";
 import { rpc, useAction, useData } from "../data";
 import type { Room } from "./logic";
-
-export function SocialScreen({ section, children }: { section: "community" | "chat"; children: ReactNode }) {
-  return (
-    <Screen full scroll={false} header={<><TopBar section={section} /><CommunityTabs section={section} /></>}>
-      <View style={s.page}>{children}</View>
-    </Screen>
-  );
-}
 
 export function Tool({ label, icon, onPress, main, disabled, selected, size = 21 }: {
   label: string; icon: IconName; onPress: () => void; main?: boolean; disabled?: boolean; selected?: boolean; size?: number;
@@ -86,17 +78,32 @@ export function Report({ id, kind }: { id: string; kind: "post" | "message" | "c
   );
 }
 
-export function LoadState({ state }: {
+export function LoadState({ state, kind }: {
   state: { data?: unknown; error: string; loading: boolean; reload: () => void };
+  kind?: SkeletonKind;
 }) {
-  const { primary } = useTheme();
   if (state.error) return (
     <View style={s.inset}>
       <Feedback state={state} />
       <Button secondary onPress={state.reload}>Try again</Button>
     </View>
   );
-  return !state.data && state.loading ? <ActivityIndicator style={s.inset} color={primary} /> : null;
+  return state.data === undefined && state.loading ? <View style={s.inset}><Skeleton kind={kind} /></View> : null;
+}
+
+// A realtime event or a tab becoming visible also refreshes its data.
+// Only a deliberate pull should move the list to reveal a refresh control.
+export function usePullRefresh(loading: boolean, reload: () => void) {
+  const [pull, setPull] = useState<"idle" | "requested" | "refreshing">("idle");
+  if (pull === "requested" && loading) setPull("refreshing");
+  if (pull === "refreshing" && !loading) setPull("idle");
+  return {
+    refreshing: pull !== "idle",
+    onRefresh: () => {
+      setPull("requested");
+      reload();
+    },
+  };
 }
 
 // Preserve the list while expanding or refreshing. Reload the visible window

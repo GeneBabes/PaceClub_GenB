@@ -61,7 +61,7 @@ export function loopTracker(type: ActivityType) {
   let away = false;
   let found: TrailLoop[] = [];
   let previous: Point | undefined, origin: Point, sx = 0;
-  let near: { i: number; n: number; gap: number } | undefined;
+  let near: { n: number; gap: number; along: number; area: number } | undefined;
   let floor = 0;
   function reset(p: Point) {
     path.length = 0;
@@ -147,17 +147,28 @@ export function loopTracker(type: ActivityType) {
       const a = path[i], b = path[i + 1];
       const { t, gap, cut } = reconnect(a, b, c, d);
       if (gap > CLOSE_METRES) continue;
-      // Refine a near miss while approaching the same edge. A closer
-      // fix replaces the preview instead of creating another capture.
-      const improve = !!near && i < near.n - 1;
-      if (near && improve && (distance - path[near.n].distance > 32 ||
-          Math.abs(a.distance - path[near.i].distance) > 40 || gap >= near.gap - 0.01)) continue;
       const join = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) };
+      const along = a.distance + length(delta(join, a));
       // A sharp turn can pass within 15 m of the incoming street without
       // actually looping. The inferred gap can be at most 1/5 of the ring.
-      if (4 * gap > distance - a.distance - length(delta(join, a))) continue;
+      if (4 * gap > distance - along) continue;
       const closing = cut ? cross(c, join) : cross(c, d) + cross(d, join);
       const area = Math.abs(cross(join, b) + c.sum - b.sum + closing) / 2;
+      const improve = !!near && i < near.n - 1;
+      if (near && improve) {
+        // On a narrow return leg the first near miss closes only the tip.
+        // Advance the provisional join back along the outgoing trail as the
+        // enclosed area grows, even if the two sides drift apart slightly.
+        // Bound each step, not the entire length of the return leg.
+        const advance = near.along - along;
+        const moved = distance - path[near.n].distance;
+        // A bend can briefly widen beyond 15 m. At the next valid join,
+        // comparable progress on both sides still describes one return.
+        const extendsReturn = advance > 0.1 && area > near.area &&
+          advance <= 1.5 * moved + CLOSE_METRES && moved <= 1.5 * advance + CLOSE_METRES;
+        const closer = moved <= 32 && Math.abs(advance) <= 40 && gap < near.gap - 0.01;
+        if (!extendsReturn && !closer) continue;
+      }
       if (area < MIN_AREA && (!cut || improve)) continue;
       if (!best || gap < best.gap || (gap === best.gap && i > best.i))
         best = { i, t, join, gap, area, cut, improve };
@@ -199,7 +210,7 @@ export function loopTracker(type: ActivityType) {
         found = [...(improve ? found.slice(0, -1) : found), loop];
       }
       if (near && !improve) floor = near.n - 1;
-      near = cut ? undefined : { i, n, gap };
+      near = cut ? undefined : { n, gap, area, along: a.distance + length(delta(join, a)) };
       if (cut) {
         // Even a sub-minimum lap is removed. A second tiny lap must
         // never add its area to the first and pass the minimum.

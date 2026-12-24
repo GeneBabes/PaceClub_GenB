@@ -10,7 +10,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Link, router } from "expo-router";
 import { useRecorder } from "../providers/RecorderProvider";
 import { Icon } from "./Icon";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { MapScroll } from "./MapScroll";
 import type { LocalActivity } from "../activity/model";
 
 import { Backdrop, colors, display, rose, useTheme } from "./theme";
@@ -107,17 +108,19 @@ export function Screen({ children, full = false, header, footer, recorder = fals
   recorder?: boolean;
   scroll?: boolean;
 }) {
+  const [mapActive, setMapActive] = useState(false);
   return (
     <SafeAreaView edges={full ? ["top", "bottom", "left", "right"] : ["bottom", "left", "right"]} style={ui.screen}>
       <Backdrop />
       {header}
       {!recorder && <RecordingBanner />}
       {scroll ? <ScrollView
+        scrollEnabled={!mapActive}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={ui.content}
       >
-        {children}
+        <MapScroll.Provider value={setMapActive}>{children}</MapScroll.Provider>
       </ScrollView> : children}
       {footer}
     </SafeAreaView>
@@ -159,7 +162,7 @@ export function Button({
 
 export function AccountRequired() {
   return (
-    <Screen>
+    <Screen full>
       <Text style={ui.heading}>Sign in to record your activity.</Text>
       <Text style={ui.text}>
         Use the same account on your phone and on the PaceClub website.

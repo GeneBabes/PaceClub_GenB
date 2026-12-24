@@ -298,7 +298,7 @@ export function History() {
       <Button secondary onPress={() => router.push("/activities")}>
         Local recordings & pending uploads
       </Button>
-      <Feedback state={q} />
+      <Feedback state={q} skeleton="activities" />
       {q.data?.map((x) => (
         <Card key={x.id}>
           <ActivitySummary activity={x} />

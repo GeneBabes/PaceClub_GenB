@@ -17,9 +17,8 @@ import { Comments } from "./community/Comments";
 import { captionParts, momentOrder } from "./community/logic";
 import { palettes } from "./community/Media";
 import { FeedCard, Moment, type PostActions } from "./community/Post";
-import { LoadState, Report, s, SocialScreen, Tool, useWindowed } from "./community/shared";
-
-export { Chat } from "./community/Chat";
+import { LoadState, Report, s, Tool, usePullRefresh, useWindowed } from "./community/shared";
+import { communityParams } from "./community/tabs";
 
 type Panel = { type: "publish" } | { type: "comments" | "options"; id: string };
 
@@ -46,7 +45,7 @@ function Publish({ me, complete, edit }: { me: string; complete: () => void; edi
   return (
     <>
       <Text style={ui.text}>Choose a verified activity. Your route stays private.</Text>
-      <LoadState state={q} />
+      <LoadState state={q} kind="activities" />
       {q.data?.length === 0 && <Text style={ui.note}>Submit a recording for verification to create your first post.</Text>}
       {q.data?.map(a => (
         <Pressable accessibilityRole="button" key={a.id} onPress={() => setSelected(a.id)} style={[s.bar, styles.choice]}>
@@ -118,6 +117,7 @@ export function Community() {
   const q = useWindowed("community-feed", 20, ["activity_posts", "post_kudos", "post_comments"],
     offset => rpc<Post[]>("pc_feed", { p_offset: offset }), 10000, 20);
   const posts = q.data?.rows ?? [];
+  const pull = usePullRefresh(q.loading, q.reload);
   const moments = viewing ? momentOrder(posts, order) : [];
   const index = moments.findIndex(p => p.id === viewing);
   const selected = panel && panel.type !== "publish" ? posts.find(p => p.id === panel.id) : undefined;
@@ -167,21 +167,21 @@ export function Community() {
   function message(member: string) {
     setPanel(null);
     setViewing("");
-    router.push({ pathname: "/hub/[section]", params: { section: "chat", member } });
+    router.setParams(communityParams("chat", { member }));
   }
   return (
-    <SocialScreen section="community">
+    <View style={s.flex}>
       <FlatList ref={list} data={posts} keyExtractor={p => p.id}
         initialNumToRender={3} maxToRenderPerBatch={3} windowSize={5} showsVerticalScrollIndicator={false}
-        refreshing={q.loading && !!q.data} onRefresh={q.reload}
+        {...pull}
         ListHeaderComponent={<>
-          <Highlights posts={posts} actions={actions} publish={publish} />
+          {(q.data || q.error) && <Highlights posts={posts} actions={actions} publish={publish} />}
           {!!notice && <Pressable accessibilityRole="button" onPress={() => setNotice("")} style={[s.bar, s.inset]}>
             <Icon name="check" color={colors.success} />
             <Text style={[ui.label, s.flex]} accessibilityLiveRegion="polite">{notice}</Text>
             <Icon name="close" />
           </Pressable>}
-          <LoadState state={q} />
+          <LoadState state={q} kind="feed" />
         </>}
         ListEmptyComponent={q.data && (
           <View style={s.empty}>
@@ -255,7 +255,7 @@ export function Community() {
           </SafeAreaView>
         </Modal>
       )}
-    </SocialScreen>
+    </View>
   );
 }
 

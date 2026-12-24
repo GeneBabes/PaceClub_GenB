@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { Link } from "expo-router";
 import { detectLoops, landSize, loopTracker, type TrailLoop } from "../activity/loops";
+import { longerLoop } from "../activity/claims";
 import { submissionProblem, type LocalActivity, type Point } from "../activity/model";
 import { useRecorder } from "../providers/RecorderProvider";
 import { Button, RouteTrace, ui } from "./ActivityUI";
@@ -75,12 +76,23 @@ export function TrailReview({ activity: a, points }: Props) {
   const { accent, tint } = useTheme();
   const loops = useMemo(() => detectLoops(a.type, points).map((l,i) => ({ ...l, number: i+1 })), [a.type, points]);
   const claim = a.territory;
+  const extension = longerLoop(claim, loops);
+  const [preview, setPreview] = useState(false);
   const [excluded, setExcluded] = useState<number[]>(() => loops.flatMap((l,i) =>
     claim && !claim.ranges.some(([lo,hi]) => lo === l.range[0] && hi === l.range[1]) ? [i] : []));
   const locked = claim && !["blocked", "rejected"].includes(claim.status);
-  const selected = loops.filter((l, i) => locked
-    ? claim.ranges.some(([lo, hi]) => lo === l.range[0] && hi === l.range[1])
-    : !excluded.includes(i));
+  // Keep showing the saved selection until the owner explicitly previews
+  // a wider loop. Reconstruct older previews only over their saved samples.
+  const saved = useMemo(() => {
+    if (!locked || !claim) return [];
+    return claim.ranges.flatMap(([lo, hi], i) => {
+      const match = loops.find(l => l.range[0] === lo && l.range[1] === hi);
+      if (match) return [match];
+      const previous = detectLoops(a.type, points.slice(lo, hi + 1)).find(l => l.range[1] === hi);
+      return previous ? [{ ...previous, number: i + 1 }] : [];
+    });
+  }, [a.type, claim, locked, loops, points]);
+  const selected = preview && extension ? [extension] : locked ? saved : loops.filter((_, i) => !excluded.includes(i));
   if (a.type === "ride") return <FinishRoute points={points} />;
   const problem = submissionProblem(a);
   const queued = claim?.status === "queued";
@@ -95,7 +107,31 @@ export function TrailReview({ activity: a, points }: Props) {
   }
   return (
     <>
+      {extension && claim?.area != null && (
+        <View style={{ gap: 8 }}>
+          <Text style={ui.heading}>Longer loop found</Text>
+          <Text style={ui.caption}>Compare your original capture with the longer return along your trail.</Text>
+          <View style={ui.row}>
+            <Button secondary={preview} onPress={() => setPreview(false)}>Original · {landSize(claim.area)}</Button>
+            <Button secondary={!preview} onPress={() => setPreview(true)}>Preview · ≈ {landSize(extension.area)}</Button>
+          </View>
+        </View>
+      )}
       <FinishRoute points={points} loops={selected} />
+      {extension && preview && (
+        <View style={ui.card}>
+          <Text style={ui.label}>Longer loop preview · ≈ {landSize(extension.area)}</Text>
+          <Text style={ui.text}>
+            Update this month’s capture once. PaceClub checks your GPS again and keeps later players’ claims in place.
+          </Text>
+          <Button disabled={r.busy} onPress={() => Alert.alert("Extend your territory?",
+            "Members will see the larger approximate boundary with your name. This updates the original claim and cannot be undone here.", [
+              { text: "Cancel", style: "cancel" },
+              { text: "Extend loop", onPress: () => void r.extendLoop(a, extension.range) },
+            ])}>Extend loop</Button>
+          <Button secondary onPress={() => setPreview(false)}>Keep original</Button>
+        </View>
+      )}
       {!loops.length && !claim ? (
         <Text style={ui.caption}>
           No closed loops detected. Enclose at least 100 m² and return within 15 m of your trail.

@@ -4,7 +4,9 @@ import { Link, useCanGoBack } from "expo-router";
 import type { LocalActivity } from "../activity/model";
 import { Icon } from "../components/Icon";
 import { useTheme } from "../components/theme";
-import { AccountRequired, Button, Screen, ui } from "../components/ActivityUI";
+import { AccountRequired, Button, ui } from "../components/ActivityUI";
+import { ActivityScreen } from "../components/Navigation";
+import { Skeleton } from "../components/Skeleton";
 import { LiveTrail } from "../components/TerritoryTrail";
 import { AutoPauseOption, RecordingStats, SplitProgress } from "../components/RecordingStats";
 import { RecorderControls } from "../components/RecorderControls";
@@ -35,7 +37,7 @@ function LiveRecorder({ activity: a }: { activity: LocalActivity }) {
   const disabled = locked || r.busy || !r.ready || r.fatal;
   const paused = a.phase === "paused";
   return (
-    <Screen recorder footer={<RecorderControls locked={locked} setLocked={setLocked} />}>
+    <ActivityScreen section="record" recorder footer={<RecorderControls locked={locked} setLocked={setLocked} />}>
       <RecorderMessage />
       <RecordingStats activity={a} points={r.points} />
       {paused && <Text style={ui.note}>{a.pauseReason}</Text>}
@@ -82,24 +84,26 @@ function LiveRecorder({ activity: a }: { activity: LocalActivity }) {
         Discard activity
       </Button>
       <RecorderLinks />
-    </Screen>
+    </ActivityScreen>
   );
 }
 
 function StartScreen() {
   return (
-    <Screen recorder>
+    <ActivityScreen section="record" recorder>
       <RecorderMessage />
       <StartPanel />
       <RecorderLinks />
-    </Screen>
+    </ActivityScreen>
   );
 }
 
 export default function RecordScreen() {
   const { session, ready } = useAuth();
-  const { activity } = useRecorder();
-  if (!ready) return <Screen recorder><Text style={ui.text}>Loading your account…</Text></Screen>;
+  const { activity, ready: restored, fatal } = useRecorder();
+  if (!ready || (session && !restored && !fatal)) return (
+    <ActivityScreen section="record" recorder><Skeleton kind="record" label="Restoring recorder" /></ActivityScreen>
+  );
   if (!session) return <AccountRequired />;
   return activity ? <LiveRecorder key={activity.id} activity={activity} /> : <StartScreen />;
 }

@@ -10,6 +10,7 @@ import { useAuth } from "../providers/AuthProvider";
 import { useRecorder } from "../providers/RecorderProvider";
 import { Button, ui } from "./ActivityUI";
 import { Icon } from "./Icon";
+import { Skeleton } from "./Skeleton";
 import { AutoPauseOption } from "./RecordingStats";
 import { colors, useTheme } from "./theme";
 
@@ -17,7 +18,7 @@ export function RecorderMessage() {
   const r = useRecorder();
   return (
     <>
-      {!r.ready && !r.fatal && <Text style={ui.text}>Loading saved activities…</Text>}
+      {!r.ready && !r.fatal && <Skeleton kind="line" label="Restoring recordings" />}
       {!!r.message && <Text accessibilityLiveRegion="polite" style={[ui.note, ui.error]}>{r.message}</Text>}
       {r.fatal && <Button secondary onPress={r.reload}>Reload saved activity</Button>}
     </>
@@ -43,7 +44,7 @@ function ClubChoices({ selection, update }: {
   const eligible = q.data ? eligibleChallenges(type, club, q.data.joined, q.data.checkedAt) : [];
   return (
     <View style={{ gap: 14 }}>
-      {q.loading && <Text style={ui.caption}>Loading your clubs and challenges…</Text>}
+      {q.loading && !q.data && <Skeleton label="Loading clubs and challenges" />}
       {q.error ? <>
         <Text style={ui.caption}>Couldn’t load your clubs and challenges. Personal recording works offline.</Text>
         <Button secondary onPress={q.reload}>Retry options</Button>

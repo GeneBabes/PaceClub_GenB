@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Button, Screen, ui } from './src/components/ActivityUI';
+import { TopBar } from './src/components/Navigation';
+import { Skeleton } from './src/components/Skeleton';
 import { Brand, colors } from './src/components/theme';
 import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
@@ -91,8 +93,8 @@ function AccountScreen() {
   }
 
   return (
-    <Screen full={pathname === "/"}>
-      <View style={styles.header}><Brand /></View>
+    <Screen full header={pathname === "/account" ? <TopBar section="account" /> : undefined}>
+      {pathname !== "/account" && <View style={styles.header}><Brand /></View>}
       {!session && (
         <View style={styles.hero}>
           <Text style={ui.eyebrow}>A LITTLE MOVEMENT. A LITTLE MORE YOU.</Text>
@@ -108,7 +110,7 @@ function AccountScreen() {
         </View>
       )}
       <View style={[ui.card, styles.account]}>
-        {!ready ? <Text style={ui.text}>Loading your account…</Text> : !session ? (
+        {!ready ? <Skeleton kind="profile" label="Loading account" /> : !session ? (
           <>
             <Text style={ui.heading}>Welcome to PaceClub</Text>
             <Text style={ui.text}>Use your account to get started.</Text>
@@ -131,7 +133,7 @@ function AccountScreen() {
                   <Button disabled={busy} onPress={() => void uploadAvatar()}>Choose a profile picture</Button>
                 ) : <Text style={ui.text}>Your account is inactive. Contact your project administrator.</Text>}
               </>
-            ) : <Text style={ui.text}>Loading your profile…</Text>}
+            ) : !message && <Skeleton kind="profile" label="Loading profile" />}
             {(!profile || profile.is_active) && (
               <View>
                 <Link href="/record" style={ui.link}>Record an activity →</Link>
@@ -141,7 +143,7 @@ function AccountScreen() {
             <Button disabled={busy} secondary onPress={() => void logout()}>Sign out</Button>
           </>
         )}
-        {busy && <Text style={ui.text}>Please wait…</Text>}
+        {busy && <Skeleton kind="line" label="Updating account" />}
         {!!message && <Text accessibilityLiveRegion="polite" style={ui.note}>{message}</Text>}
       </View>
       <Text style={[ui.caption, styles.footer]}>Virtus · Sapientia · Constantia · Libertas</Text>
