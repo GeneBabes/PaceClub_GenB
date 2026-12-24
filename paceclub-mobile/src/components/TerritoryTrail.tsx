@@ -108,7 +108,8 @@ export function TrailReview({ activity: a, points }: Props) {
             <Text style={[ui.eyebrow, { color: colors.success }]}>TERRITORY</Text>
           </View>
           <Text accessibilityLiveRegion="polite" style={ui.heading}>
-            {queued ? "Claim queued" : claim?.status === "accepted" ? "Captured · " + landSize(claim.area ?? 0)
+            {queued ? "Claim queued" : claim?.status === "expired" ? "Map closed for this walk or run"
+              : claim?.status === "accepted" ? "Captured · " + landSize(claim.area ?? 0)
               : claim?.status === "reversed" ? "Claim reversed" : quantity(loops.length) + " detected"}
           </Text>
           {!!claim?.note && <Text style={ui.text}>{claim.note}</Text>}

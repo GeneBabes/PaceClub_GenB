@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Link, router } from "expo-router";
 import Svg, { Circle, Path } from "react-native-svg";
 import { landSize } from "../activity/loops";
 import { activityTitle } from "../activity/summary";
 import { ActivityMap } from "../components/ActivityMap";
+import { MonthlyTerritory } from "../components/MonthlyTerritory";
+import type { TerritoryMonth } from "../activity/territory-month";
 import { Icon } from "../components/Icon";
 import { colors, useTheme } from "../components/theme";
 import { useRecorder } from "../providers/RecorderProvider";
@@ -17,6 +19,7 @@ type Member = { owner_id: string; display_name: string; area_m2: number };
 type Holding = Member & { id: string; boundary_geojson: Geometry };
 type Atlas = {
   ready: boolean; more: boolean; land: Holding[];
+  monthly?: TerritoryMonth;
   board: (Member & { position: number })[];
 };
 type Decision = {
@@ -158,6 +161,17 @@ export function Territory() {
     () => rpc<Atlas>("pc_open_territory", { p_focus: focus || null, p_offset: page * 60 }),
     ["notifications", "user_blocks"]);
   const data = q.data;
+  const month = data?.monthly?.month_start;
+  const previousMonth = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!month) return;
+    // A member filter or offset from the previous map can hide new claims.
+    if (previousMonth.current && previousMonth.current !== month) {
+      setFocus("");
+      setPage(0);
+    }
+    previousMonth.current = month;
+  }, [month]);
   const mine = data?.board.find(b => b.owner_id === me);
   const target = data?.board.find(b => b.owner_id === focus);
   function show(id = "") {
@@ -175,13 +189,16 @@ export function Territory() {
           </Text>
         </View>
         <View style={{ gap: 4 }}>
-          <Text style={ui.eyebrow}>WORLD RANK</Text>
+          <Text style={ui.eyebrow}>{data?.monthly ? "MONTHLY RANK" : "WORLD RANK"}</Text>
           <Text style={ui.heading}>{mine ? "#" + mine.position : "—"}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Refresh territory" onPress={q.reload} style={styles.circle}>
           <Icon name="refresh" color={accent} />
         </Pressable>
       </View>
+      {data?.monthly && (
+        <MonthlyTerritory month={data.monthly} area={mine?.area_m2 ?? 0} refresh={q.reload} />
+      )}
       <View style={styles.tabs}>
         {["Map", "Rankings", "Claims"].map(label => (
           <Pressable accessibilityRole="tab" accessibilityState={{ selected: tab === label }}
@@ -207,11 +224,12 @@ export function Territory() {
             </Pressable>
           ))}
         </ScrollView>
-        {data ? <MapPage key={focus + page} data={data} me={me} page={page} change={setPage} />
+        {data ? <MapPage key={month + ":" + focus + page} data={data} me={me} page={page} change={setPage} />
           : q.loading ? <P>Loading map…</P> : <Example />}
         {!data?.land.length && !q.loading && (
           <View style={{ gap: 8 }}>
-            <H>{focus === me ? "No land owned yet" : "Your trail draws the border"}</H>
+            <H>{focus === me ? "No land owned yet" : month && !focus && !page
+              ? "This month’s map is empty" : "Your trail draws the border"}</H>
             <P>Walk or run around a block, a park or any shape. Return to your trail and the enclosed area will light up.</P>
           </View>
         )}
@@ -228,7 +246,7 @@ export function Territory() {
       </>}
       {tab === "Rankings" && (
         <Card>
-          <H>World rankings</H>
+          <H>{data?.monthly ? "This month’s rankings" : "World rankings"}</H>
           <Text style={ui.caption}>Current area owned · tap a member to explore their land</Text>
           {!data?.board.length && <P>{q.loading ? "Loading rankings…" : "No rankings to show yet."}</P>}
           {data?.board.map(b => (

@@ -4,7 +4,7 @@ import { submissionProblem, type LocalActivity } from "./model";
 
 export type Claim = {
   ranges: LoopRange[];
-  status: "queued" | "accepted" | "blocked" | "rejected" | "reversed";
+  status: "queued" | "accepted" | "blocked" | "rejected" | "reversed" | "expired";
   note?: string;
   area?: number;
   count?: number;
@@ -36,6 +36,7 @@ export async function sendClaim(client: SupabaseClient, a: LocalActivity): Promi
   if (auth.error || auth.data.user?.id !== a.userId) throw Error("Sign in to the recording account.");
   const { data, error } = await client.rpc("pc_claim_loops", { p_activity: a.id, p_loops: claim.ranges });
   if (error) {
+    if (error.code === "PT410") return { ...claim, status: "expired", note: error.message };
     // No network or a lost response: retain the durable request for retry.
     if (!error.code || error.code.startsWith("08") || error.code.startsWith("PGRST0"))
       throw Error(error.message);

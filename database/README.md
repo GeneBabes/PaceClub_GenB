@@ -2,9 +2,10 @@
 
 | Your database | Run, in this order |
 | --- | --- |
-| Project already through migration 04 | `05-open-territory.sql` |
-| Existing working PaceClub recorder project | `03-full-app.sql`, `04-territory.sql`, `05-open-territory.sql` |
-| New, empty Supabase project | `01-new-project-schema.sql`, `02-storage-and-oauth.sql`, `03-full-app.sql`, `04-territory.sql`, `05-open-territory.sql` |
+| Project already through migration 05 | [06-monthly-territory.sql](./06-monthly-territory.sql) |
+| Project already through migration 04 | `05-open-territory.sql`, `06-monthly-territory.sql` |
+| Existing working PaceClub recorder project | `03-full-app.sql`, `04-territory.sql`, `05-open-territory.sql`, `06-monthly-territory.sql` |
+| New, empty Supabase project | `01-new-project-schema.sql`, `02-storage-and-oauth.sql`, `03-full-app.sql`, `04-territory.sql`, `05-open-territory.sql`, `06-monthly-territory.sql` |
 
 Run each complete file in SQL Editor as the project administrator. Files 01 and 02 are the original bootstrap; do not rerun them over an existing project. Files 03 and 04 add the full feature behavior without dropping existing account/activity tables.
 
@@ -32,7 +33,36 @@ The authenticated `pc_claim_loops` RPC reconstructs each selected boundary from 
 
 The server unions accepted loops into one decision per activity. Later claims transfer the overlap only. Revoking an activity or reversing a claim replays the remaining decisions. The shared map RPC returns approximate boundaries, owner names and current area. It excludes blocked members, raw samples and start or finish markers. Boundaries may still reveal visited places. A claim is separate from a community post.
 
-From the repository root, run `node --test database/open-territory.test.mjs` after installing the existing implementation and mobile dependencies. It runs migrations 01–05 with synthetic routes in an in-memory PostGIS database. No project credentials are needed.
+## Monthly territory rewards
+
+If 05 is installed, back up the project and run the complete [06-monthly-territory.sql](./06-monthly-territory.sql) in Supabase SQL Editor as `postgres`. It installs [Supabase Cron](https://supabase.com/docs/guides/cron/install) if needed and schedules one job. If enabling the extension fails, use **Integrations → Cron** to enable `pg_cron` and retry 06. The transaction includes the schedule. Do not rerun 05 over 06.
+
+The current open map counts toward the first payout. At 00:00 on the first of each month in **Asia/Manila**, the server totals each active player's remaining open-map holdings. It credits the highest qualifying row once, records personal results, then clears the open map and rankings in the same transaction. Past activities, accepted claims, account balances and legacy web zones remain. No season setup is needed.
+
+| Minimum area held | Cosmetic tokens | XP |
+| ---: | ---: | ---: |
+| 100 m² | 5 | 25 |
+| 1,000 m² | 10 | 50 |
+| 10,000 m² | 20 | 100 |
+| 50,000 m² | 30 | 150 |
+| 250,000 m² | 40 | 200 |
+| 1,000,000 m² | 50 | 300 |
+
+Less than 100 m² earns no monthly bonus. The server compares unrounded totals from the holdings table. Repeated laps and captured ground that someone else took cannot increase the payout. New claims must come from a GPS walk or run started and accepted in the current Manila month. An expired offline claim leaves the uploaded activity intact. A later moderator reversal recalculates the affected month's results and posts only the difference to each balance.
+
+The scheduled job checks every hour at minute zero, including Manila midnight. It does nothing until the calendar month changes. The first map read or new claim can also catch up under the same lock if the job is delayed. Open **Territory → Tiers** on the updated app to see the countdown, projected reward and up to 12 recent results.
+
+Run these read-only checks after installation. The first query should return one active job with schedule `0 * * * *`. The second should return the first day of this month and the next reset time in Manila. You can inspect execution history under **Integrations → Cron**.
+
+```sql
+select jobid, jobname, schedule, active
+from cron.job where jobname='paceclub-monthly-territory';
+
+select open_month, open_month + interval '1 month' as next_reset_manila
+from public.play_zones where id='8291d677-2de4-45d3-9a94-66fff435caf1';
+```
+
+From the repository root, run `node --test database/open-territory.test.mjs database/monthly-territory.test.mjs` after installing the implementation and mobile dependencies. These tests run in memory with PostGIS, a simulated clock and a stand-in for Cron that records the scheduled SQL. They run the job manually and require no project credentials.
 
 ## Admin role
 

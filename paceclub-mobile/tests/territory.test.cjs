@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const { detectLoops, loopTracker } = require("../src/activity/loops.ts");
 const { createActivity, finishActivity } = require("../src/activity/model.ts");
 const { queueClaim, sendClaim } = require("../src/activity/claims.ts");
+const { projection, timeToReset, countdown, monthName } = require("../src/activity/territory-month.ts");
 
 const points = (pairs, lon = 120) => pairs.map(([x, y], sample) => ({
   longitude: (lon + x / 111195 + 540) % 360 - 180, latitude: y / 111195,
@@ -133,4 +134,38 @@ test("offline requests keep their selection, unavailable servers surface a retry
   const retry = queueClaim({...ready,territory:blocked},[[0,4]]);
   assert.equal(retry.sync,"synced");
   assert.deepEqual(retry.territory.ranges,[[0,4]]);
+});
+
+test("an expired offline claim keeps the uploaded walk and ends the claim retry cycle", async () => {
+  const queued = queueClaim({...draft,sync:"synced"},[[0,4]]);
+  const result = await sendClaim(account(async()=>({
+    error: {code:"PT410",message:"This map has closed."},
+  })),queued);
+  assert.equal(result.status,"expired");
+  assert.equal(result.note,"This map has closed.");
+  assert.equal(queued.sync,"synced");
+  assert.throws(()=>queueClaim({...queued,territory:result},[[0,4]]),/already submitted/);
+});
+
+test("monthly estimates use one server tier, with no rounding up or stacking", () => {
+  const tiers = [{min_m2:100,tokens:5,xp:25},{min_m2:1000,tokens:10,xp:50}];
+  assert.equal(projection(tiers,0).progress,0);
+  assert.equal(projection(tiers,99.99).current,undefined);
+  assert.equal(projection(tiers,100).current,tiers[0]);
+  assert.equal(projection(tiers,550).progress,0.5);
+  assert.equal(projection(tiers,999.99).remaining,1);
+  assert.equal(projection(tiers,1000).current,tiers[1]);
+  assert.deepEqual(projection(tiers,10000000),{
+    current:tiers[1],next:undefined,remaining:0,progress:1,
+  });
+});
+
+test("the reset timer uses the server interval, rolls over at Manila midnight and never goes negative", () => {
+  const month={server_now:"2026-12-31T23:59:58.500+08:00",reset_at:"2026-12-31T16:00:00Z"};
+  assert.equal(monthName("2026-12-01"),"December 2026");
+  assert.equal(countdown(183900),"2d 3h 5m");
+  assert.equal(countdown(timeToReset(month,0)),"00:00:02");
+  assert.equal(countdown(timeToReset(month,1499)),"00:00:01");
+  assert.equal(timeToReset(month,1500),0);
+  assert.equal(countdown(timeToReset(month,100000)),"Refreshing…");
 });

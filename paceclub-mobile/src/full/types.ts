@@ -128,7 +128,6 @@ export type Geometry = {
 export type Zone = {
   id: string;
   name: string;
-  season_key: string;
   boundary_geojson: Geometry;
 };
 export type Territory = {
